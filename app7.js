@@ -65,7 +65,7 @@ const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e
 
 const ld=lread(LK,[]);
 const S={entries:(Array.isArray(ld)?ld:[]).map(clean),set:cleanSet(lread(SK,{})),ym:today().slice(0,7),day:null,q:'',ct:'out',
-  mode:'local',canWrite:true,me:'',myName:'',names:{},f:null};
+  mode:'local',canWrite:true,me:'',myName:'',names:{},f:null,sy:+today().slice(0,4),sv:'m'};
 {const st=lread(SK,null);if(st&&st.v!==4)lwrite(SK,S.set)}
 let deferredInstall=null;
 
@@ -121,7 +121,65 @@ function render(){
     h+='<button class="row" data-id="'+esc(e.id)+'"><span class="ic'+(sv?' sv':'')+'">'+esc(sv?(e.type==='debt'?'ห':e.type==='adj'?'ป':'ก'):(e.cat.replace(/^[เแโใไ]/,'')||'?')[0])+'</span><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><span class="amt num a-'+e.type+'">'+(c<0?'−':'+')+fmt(e.amount)+'</span></button>';
   }
   $('list').innerHTML=h||'<div class="empty">'+(ms.length?'ไม่พบรายการที่ค้นหา':'ยังไม่มีรายการในเดือนนี้<br>แตะ “+ เพิ่มรายการ” หรือ “สแกนสลิป” เพื่อเริ่มจด')+'</div>';
+  renderSummary();
   renderBackup();
+}
+
+// ---------- monthly / yearly summary ----------
+function monthAgg(){
+  const M={};
+  for(const e of S.entries){
+    const k=e.date.slice(0,7),a=M[k]||(M[k]={in:0,out:0,save:0,debt:0,adj:0,left:0,cat:{},pot:{normal:0,emergency:0,stock:0}});
+    if(e.type==='in')a.in+=e.amount;
+    else if(e.type==='out'){a.out+=e.amount;a.cat[e.cat]=(a.cat[e.cat]||0)+e.amount}
+    else if(e.type==='save'){const d=e.dir==='wd'?-e.amount:e.amount;a.save+=d;a.pot[e.pot]=(a.pot[e.pot]||0)+d}
+    else if(e.type==='debt')a.debt+=e.amount;
+    else if(e.type==='adj'&&e.pot==='cash')a.adj+=adjAmt(e);
+    a.left+=cash(e);
+  }
+  return M;
+}
+const sg=v=>(v<0?'−':'')+fmt(v);
+function renderSummary(){
+  const M=monthAgg(),years=[...new Set(Object.keys(M).map(k=>+k.slice(0,4)))],cy=+today().slice(0,4);
+  const minY=Math.min(cy,...years),maxY=Math.max(cy,...years);
+  if(S.sy<minY)S.sy=minY;if(S.sy>maxY)S.sy=maxY;
+  const y=S.sy;
+  $('ylabel').textContent='ปี '+(y+543);$('yprev').disabled=y<=minY;$('ynext').disabled=y>=maxY;
+  document.querySelectorAll('#sumseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sv===S.sv));
+  const keys=Array.from({length:12},(_,i)=>y+'-'+p2(i+1)),ms=keys.map(k=>M[k]);
+  const T={in:0,out:0,save:0,debt:0,left:0,cat:{},pot:{normal:0,emergency:0,stock:0}};let nM=0;
+  ms.forEach(a=>{if(!a)return;nM++;for(const f of ['in','out','save','debt','left'])T[f]+=a[f];for(const c in a.cat)T.cat[c]=(T.cat[c]||0)+a.cat[c];for(const p in a.pot)T.pot[p]+=a.pot[p]});
+  if(!nM){$('sumbox').innerHTML='<div class="empty">ยังไม่มีรายการในปี '+(y+543)+'</div>';return}
+  // chart: income vs expense per month
+  const mx=Math.max(1,...ms.map(a=>a?Math.max(a.in,a.out):0));
+  const chart='<div class="ychart" aria-label="รายรับและรายจ่ายรายเดือน">'+ms.map((a,i)=>'<button class="ym'+(keys[i]===S.ym?' sel':'')+'" data-ym="'+keys[i]+'" aria-label="'+TM[i]+'"><span class="bars"><i class="bi" style="height:'+(a?a.in/mx*100:0)+'%"></i><i class="bo" style="height:'+(a?a.out/mx*100:0)+'%"></i></span><span class="ml">'+(i+1)+'</span></button>').join('')+'</div>'
+    +'<div class="legend"><span style="--c:var(--ink)">รายรับ</span><span style="--c:var(--out)">รายจ่าย</span><span style="--c:transparent">แตะแท่งเพื่อไปดูเดือนนั้น</span></div>';
+  if(S.sv==='m'){
+    let h=chart;
+    keys.slice().reverse().forEach(k=>{const a=M[k];if(!a)return;const i=+k.slice(5)-1;
+      h+='<button class="mrow'+(k===S.ym?' sel':'')+'" data-ym="'+k+'"><span class="mn">'+TM[i]+'</span><span class="ml2 num'+(a.left<0?' neg':'')+'">'+sg(a.left)+'</span>'
+        +'<span class="md"><span>รับ <b class="num">'+fmt(a.in)+'</b></span><span>จ่าย <b class="num o">'+fmt(a.out)+'</b></span>'+(a.save||a.debt?'<span>ออม+หนี้ <b class="num">'+sg(a.save+a.debt)+'</b></span>':'')+'</span></button>'});
+    $('sumbox').innerHTML=h;return;
+  }
+  const rate=T.in>0?T.save/T.in*100:0,avgOut=T.out/nM;
+  let topM=null;keys.forEach(k=>{if(M[k]&&(!topM||M[k].out>M[topM].out))topM=k});
+  let h='<div class="tiles">'
+    +'<div><span>รายรับรวม</span><b class="num">'+fmt(T.in)+'</b><small>เฉลี่ย '+fmt(Math.round(T.in/nM))+'/เดือน</small></div>'
+    +'<div><span>รายจ่ายรวม</span><b class="num o">'+fmt(T.out)+'</b><small>เฉลี่ย '+fmt(Math.round(avgOut))+'/เดือน</small></div>'
+    +'<div><span>ออมสุทธิ</span><b class="num">'+sg(T.save)+'</b><small>อัตราการออม '+rate.toFixed(1)+'% ของรายรับ</small></div>'
+    +'<div><span>จ่ายหนี้ กยศ.</span><b class="num">'+fmt(T.debt)+'</b><small>'+(T.debt?'เฉลี่ย '+fmt(Math.round(T.debt/nM))+'/เดือน':'ยังไม่มีรายการ')+'</small></div>'
+    +'<div class="w"><span>เงินเหลือสุทธิทั้งปี</span><b class="num'+(T.left<0?' neg':'')+'">'+sg(T.left)+'</b><small>จาก '+nM+' เดือนที่มีรายการ'+(topM?' · จ่ายมากสุดเดือน'+TM[+topM.slice(5)-1]+' '+fmt(M[topM].out):'')+'</small></div>'
+    +'</div>'+chart;
+  const cs=Object.entries(T.cat).sort((a,b)=>b[1]-a[1]);
+  if(cs.length)h+='<h3 class="sh">รายจ่ายตามหมวดทั้งปี</h3>'+cs.map(([c,v])=>'<div class="cr o warn"><span>'+esc(c)+'<small>'+Math.round(v/T.out*100)+'%</small></span><span class="num">'+fmt(v)+'<small> · เดือนละ ~'+fmt(Math.round(v/nM))+'</small></span><div class="bar"><i style="width:'+(v/cs[0][1]*100)+'%"></i></div></div>').join('');
+  const pots=POTK.filter(k=>T.pot[k]);
+  if(pots.length)h+='<h3 class="sh">เงินเก็บที่เพิ่มขึ้นในปีนี้</h3>'+pots.map(k=>'<div class="cr"><span>'+POT[k]+'</span><span class="num">'+sg(T.pot[k])+'</span></div>').join('');
+  if(years.length>1){
+    h+='<h3 class="sh">เทียบแต่ละปี</h3>'+years.sort((a,b)=>b-a).map(yy=>{let i=0,o=0,l=0;for(const k in M)if(+k.slice(0,4)===yy){i+=M[k].in;o+=M[k].out;l+=M[k].left}
+      return '<button class="mrow'+(yy===y?' sel':'')+'" data-year="'+yy+'"><span class="mn">ปี '+(yy+543)+'</span><span class="ml2 num'+(l<0?' neg':'')+'">'+sg(l)+'</span><span class="md"><span>รับ <b class="num">'+fmt(i)+'</b></span><span>จ่าย <b class="num o">'+fmt(o)+'</b></span></span></button>'}).join('');
+  }
+  $('sumbox').innerHTML=h;
 }
 
 function renderBudget(cm,y,m){
@@ -478,6 +536,14 @@ $('pots').addEventListener('click',ev=>{
   const [t,k]=b.dataset.quick.split(':');
   if(t==='save')openForm(null,{type:'save',pot:k,dir:'dep'});
   else openForm(null,{type:'debt',amount:S.set.dm||''});
+});
+$('yprev').addEventListener('click',()=>{S.sy--;renderSummary()});
+$('ynext').addEventListener('click',()=>{S.sy++;renderSummary()});
+$('sumseg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.sv=b.dataset.sv;renderSummary()});
+$('sumbox').addEventListener('click',ev=>{
+  const yb=ev.target.closest('[data-year]');if(yb){S.sy=+yb.dataset.year;renderSummary();return}
+  const b=ev.target.closest('[data-ym]');if(!b)return;
+  S.ym=b.dataset.ym;S.day=null;render();scrollTo({top:0,behavior:'smooth'});toast('กำลังดู'+TM[+S.ym.slice(5)-1]+' '+(+S.ym.slice(0,4)+543));
 });
 $('prev').addEventListener('click',()=>{const[y,m]=S.ym.split('-').map(Number);const d=new Date(y,m-2,1);S.ym=d.getFullYear()+'-'+p2(d.getMonth()+1);S.day=null;render()});
 $('next').addEventListener('click',()=>{const[y,m]=S.ym.split('-').map(Number);const d=new Date(y,m,1);S.ym=d.getFullYear()+'-'+p2(d.getMonth()+1);S.day=null;render()});
