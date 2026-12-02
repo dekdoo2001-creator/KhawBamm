@@ -359,7 +359,8 @@ async function readSlipInto(f,blob){
   if(!r){paintSlip();slipMsg(f,ocrW?'อ่านสลิปไม่สำเร็จ กรอกเองได้เลย':'โหลดตัวอ่านสลิปไม่ได้ ต้องต่อเน็ตครั้งแรก แล้วลองใหม่',true);return}
   const hay=[r.to,r.memo].concat(r.lines||[]).join(' ');
   if(r.amount!=null&&r.amount>0)$('famt').value=String(r.amount);
-  if(r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date))$('fdate').value=r.date;
+  let dateOff=false;
+  if(r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)){const gap=(new Date(today())-new Date(r.date))/864e5;if(gap>=-1&&gap<=45)$('fdate').value=r.date;else dateOff=true}
   if(/กยศ|กองทุนเงินให้กู้ยืม/.test(hay)){f.type='debt'}
   else if(r.type==='income'){f.type='in';f.cat='อื่นๆ'}
   else{
@@ -376,6 +377,7 @@ async function readSlipInto(f,blob){
   const dup=f.ref&&S.entries.find(x=>x.ref===f.ref);
   if(dup)slipMsg(f,'สลิปนี้เคยบันทึกแล้ว ('+dayLabel(dup.date)+' '+fmt(dup.amount)+')',true);
   else if(!(r.amount>0))slipMsg(f,'อ่านยอดเงินไม่ออก กรอกเองได้เลย',true);
+  else if(dateOff)slipMsg(f,'อ่านยอดแล้ว แต่วันที่บนสลิปอ่านไม่ชัด ใส่วันที่ให้ถูกก่อนบันทึก',true);
   else slipMsg(f,'อ่านแล้ว ตรวจยอด วันที่ และหมวดก่อนบันทึก');
 }
 $('slipfile').addEventListener('change',ev=>{const file=ev.target.files&&ev.target.files[0];ev.target.value='';if(file)handleSlip(file)});
