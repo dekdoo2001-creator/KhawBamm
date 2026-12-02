@@ -26,6 +26,7 @@
 --y:#ffe600;--out:light-dark(#b3261e,#ff8a80);--sd:light-dark(#55554f,#bdbdb5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk","Anuphan",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit;color:inherit}
 button,label.btn{cursor:pointer}
@@ -260,7 +261,7 @@ label.fl small{color:var(--mute)}
       <div style="grid-column:1/-1"><label class="fl" for="s_sp">แผนออมต่อเดือน (฿)</label><input class="in" id="s_sp" inputmode="decimal" placeholder="ไม่กำหนด"></div>
       <h4>หนี้ กยศ.</h4>
       <div><label class="fl" for="s_ds">ยอดหนี้ก่อนเริ่มจด (฿)</label><input class="in" id="s_ds" inputmode="decimal"></div>
-      <div><label class="fl" for="s_dm">ผ่อนต่อเดือน (฿)</label><input class="in" id="s_dm" inputmode="decimal" placeholder="เช่น 7315"></div>
+      <div><label class="fl" for="s_dm">ผ่อนต่อเดือน (฿)</label><input class="in" id="s_dm" inputmode="decimal" placeholder="เช่น 1500"></div>
       <h4 id="s_budh">งบรายจ่ายต่อเดือน</h4>
       <p class="hint" style="grid-column:1/-1;margin:2px 0 0">ใส่งบเฉพาะหมวดที่อยากคุม หมวดที่เว้นว่างจะขึ้นว่า "ไม่ได้ตั้งงบ" เมื่อมีการใช้จ่าย</p>
     </div>

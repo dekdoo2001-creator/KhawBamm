@@ -12,7 +12,9 @@ const CH=['โอนบัญชี','เงินสด','บัตรเคร
 const POT={normal:'เงินเก็บปกติ',emergency:'เงินเก็บฉุกเฉิน',stock:'พอร์ตหุ้น'};
 const POTK=['normal','emergency','stock'];
 const POT_OPEN={normal:'ns',emergency:'es',stock:'ss'},POT_GOAL={normal:'ng',emergency:'eg',stock:'sg'},POT_PLAN={normal:'np',emergency:'ep',stock:'sp'};
-const DEF_BUD={'อาหาร':4000,'สกินแคร์/ของใช้ส่วนตัว':1000,'ของใช้ในบ้าน':1000,'ค่าใช้จ่ายทั่วไป':500,'ค่ารถ':5000};
+const DEF_BUD={};
+// numbers that an earlier version pre-filled from the sample Excel file; cleared on load
+const SAMPLE_BUD={'อาหาร':4000,'สกินแคร์/ของใช้ส่วนตัว':1000,'ของใช้ในบ้าน':1000,'ค่าใช้จ่ายทั่วไป':500,'ค่ารถ':5000};
 // amount box accepts sums like 120+45 or 3*60
 function calcAmt(raw){
   let s=String(raw==null?'':raw).replace(/[,\s฿]/g,'').replace(/[×xX]/g,'*').replace(/÷/g,'/');
@@ -46,20 +48,25 @@ const clean=e=>{
 const ADJ_POTS=['cash','normal','emergency','stock','debt'];
 const ADJ_NAME={cash:'เงินคงเหลือใช้ได้',normal:'เงินเก็บปกติ',emergency:'เงินเก็บฉุกเฉิน',stock:'พอร์ตหุ้น',debt:'หนี้ กยศ.'};
 const adjAmt=e=>e.dir==='down'?-e.amount:e.amount;
-const DEF={ns:0,ng:0,es:0,eg:0,ss:0,sg:0,np:0,ep:0,sp:1100,ds:250000,dm:0,op:0};
+const DEF={ns:0,ng:0,es:0,eg:0,ss:0,sg:0,np:0,ep:0,sp:0,ds:250000,dm:0,op:0};
 const cleanSet=s=>{
   const o={};for(const k in DEF)o[k]=s&&s[k]!=null?num(s[k]):DEF[k];
   const b=s&&s.bud&&typeof s.bud==='object'?s.bud:DEF_BUD;o.bud={};let n=0;
   for(const k in b){if(n++>60)break;const v=num(b[k]);if(v>0)o.bud[String(k).slice(0,40)]=v}
-  // first run of this version: monthly กยศ. payment from the Excel workbook
-  if(!(s&&s.v>=3)&&!o.dm)o.dm=7315;
-  o.v=3;return o};
+  if(!(s&&s.v>=4)){
+    const same=Object.keys(SAMPLE_BUD).length===Object.keys(o.bud).length&&Object.keys(SAMPLE_BUD).every(k=>o.bud[k]===SAMPLE_BUD[k]);
+    if(same)o.bud={};
+    if(o.sp===1100)o.sp=0;
+    if(o.dm===7315)o.dm=0;
+  }
+  o.v=4;return o};
 // how an entry changes spendable cash
 const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e.dir==='wd'?e.amount:-e.amount):e.type==='adj'?(e.pot==='cash'?adjAmt(e):0):-e.amount;
 
 const ld=lread(LK,[]);
 const S={entries:(Array.isArray(ld)?ld:[]).map(clean),set:cleanSet(lread(SK,{})),ym:today().slice(0,7),day:null,q:'',ct:'out',
   mode:'local',canWrite:true,me:'',myName:'',names:{},f:null};
+{const st=lread(SK,null);if(st&&st.v!==4)lwrite(SK,S.set)}
 let deferredInstall=null;
 
 function setStatus(html){$('status').innerHTML=html}
@@ -119,6 +126,12 @@ function render(){
 
 function renderBudget(cm,y,m){
   const bud=S.set.bud||{},names=[...new Set([...CATS.out.filter(c=>bud[c]>0),...Object.keys(cm).sort((a,b)=>cm[b]-cm[a])])];
+  if(!Object.keys(bud).length){
+    const tot=Object.values(cm).reduce((x,y)=>x+y,0),cs=Object.entries(cm).sort((a,b)=>b[1]-a[1]);
+    $('cats').innerHTML=(cs.length?cs.map(([c,v])=>'<div class="cr o warn"><span>'+esc(c)+'<small>'+Math.round(v/tot*100)+'%</small></span><span class="num">'+fmt(v)+'</span><div class="bar"><i style="width:'+(v/tot*100)+'%"></i></div></div>').join(''):'<div class="empty">ยังไม่มีรายจ่ายในเดือนนี้</div>')
+      +'<button class="lnk" data-openset="bud" style="margin-top:6px">ตั้งงบรายหมวด (ไม่บังคับ)</button>';
+    return;
+  }
   const isCur=S.ym===today().slice(0,7),dim=new Date(y,m,0).getDate(),left=isCur?dim-new Date().getDate()+1:0;
   let gB=0,gS=0;for(const c of names)if(!FIXED.includes(c)){gB+=bud[c]||0;gS+=cm[c]||0}
   let h='';
@@ -448,7 +461,7 @@ function openSet(focus){
 }
 function updBudTotal(){let t=0;document.querySelectorAll('#s_bud input').forEach(i=>t+=num(i.value));$('s_budt').textContent='รวมงบรายจ่ายต่อเดือน '+fmt(t)}
 $('s_bud').addEventListener('input',updBudTotal);
-$('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={v:3,bud:{}};for(const k in SF)s[k]=num($(SF[k]).value);
+$('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={v:4,bud:{}};for(const k in SF)s[k]=num($(SF[k]).value);
   document.querySelectorAll('#s_bud input').forEach(i=>{const v=num(i.value);if(v>0)s.bud[i.dataset.cat]=v});saveSettings(s);$('setsheet').hidden=true;toast('บันทึกการตั้งค่าแล้ว')});
 $('sclose').addEventListener('click',()=>$('setsheet').hidden=true);
 $('setsheet').addEventListener('click',ev=>{if(ev.target===$('setsheet'))$('setsheet').hidden=true});
