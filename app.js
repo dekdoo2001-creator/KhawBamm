@@ -180,7 +180,7 @@ function openForm(e,preset){
   $('ftitle').textContent=e?'แก้ไขรายการ':'เพิ่มรายการ';
   $('famt').value=S.f.amount?String(S.f.amount):'';$('fdate').value=S.f.date;$('fnote').value=S.f.note;$('ferr').textContent='';
   $('fdel').hidden=!e;$('fdel').classList.remove('armed');$('fdel').textContent='ลบ';
-  paintForm();paintSlip();$('sheet').hidden=false;$('form').scrollTop=0;
+  paintForm();paintSlip();$('sheet').hidden=false;$('sheet').scrollTop=0;
 }
 function paintForm(){
   const f=S.f;
@@ -268,7 +268,7 @@ function openAdj(pot,entry){
   $('adjdate').value=entry?entry.date:(S.ym===today().slice(0,7)?today():S.ym+'-01');
   $('adjnote').value=entry?entry.note:'';$('adjerr').textContent='';
   $('adjdel').hidden=!entry;$('adjdel').classList.remove('armed');$('adjdel').textContent='ลบ';
-  paintAdj();$('adjsheet').hidden=false;$('adjform').scrollTop=0;
+  paintAdj();$('adjsheet').hidden=false;$('adjsheet').scrollTop=0;
 }
 function adjDelta(){
   const v=num($('adjamt').value),cur=curBal(A.pot,A.entry&&A.entry.id);
@@ -307,7 +307,7 @@ const SF={ns:'s_ns',ng:'s_ng',es:'s_es',eg:'s_eg',ds:'s_ds',dm:'s_dm'};
 function openSet(){
   for(const k in SF)$(SF[k]).value=S.set[k]?String(S.set[k]):'';
   const a=avgSpend();$('s_hint').textContent=a>0?'รายจ่ายเฉลี่ยของคุณ ~'+fmt(a)+'/เดือน เงินฉุกเฉินที่แนะนำทั่วไปคือ 3–6 เท่า ≈ '+fmt(a*3)+'–'+fmt(a*6):'เงินฉุกเฉินที่แนะนำทั่วไปคือรายจ่าย 3–6 เดือน';
-  $('setsheet').hidden=false;
+  $('setsheet').hidden=false;$('setsheet').scrollTop=0;
 }
 $('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={};for(const k in SF)s[k]=num($(SF[k]).value);saveSettings(s);$('setsheet').hidden=true;toast('บันทึกการตั้งค่าแล้ว')});
 $('sclose').addEventListener('click',()=>$('setsheet').hidden=true);
@@ -392,17 +392,14 @@ addEventListener('appinstalled',()=>{deferredInstall=null;$('install').hidden=tr
 $('install').addEventListener('click',async ev=>{if(ev.target.id!=='doinstall'||!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;renderInstall()});
 renderInstall();
 
-// ---------- bottom sheets: fit the visible screen and scroll on iPhone ----------
+// ---------- bottom sheets: the whole overlay scrolls (reliable on iPhone) ----------
 (()=>{
   const st=document.createElement('style');
-  st.textContent=".sheet{inset:auto!important;left:0!important;right:0!important;top:var(--vvt,0px)!important;height:var(--vvh,100vh)!important}"
-   +".panel{max-height:calc(var(--vvh,100vh) - max(12px,env(safe-area-inset-top)))!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}"
-   +".viewer{inset:auto!important;left:0!important;right:0!important;top:var(--vvt,0px)!important;height:var(--vvh,100vh)!important;overflow:auto;overscroll-behavior:contain}";
+  st.textContent=".sheet{position:fixed!important;inset:0!important;top:0!important;height:auto!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-top:max(28px,env(safe-area-inset-top))}"
+   +".sheet[hidden]{display:none!important}"
+   +".panel{margin-top:auto!important;flex:none!important;max-height:none!important;overflow:visible!important;padding-bottom:calc(env(safe-area-inset-bottom) + 32px)!important}"
+   +".viewer{inset:0!important;top:0!important;height:auto!important;overflow:auto;overscroll-behavior:contain}";
   document.head.append(st);
-  const root=document.documentElement.style;
-  const sync=()=>{const v=window.visualViewport;root.setProperty('--vvh',(v?v.height:innerHeight)+'px');root.setProperty('--vvt',(v?v.offsetTop:0)+'px')};
-  sync();addEventListener('resize',sync);addEventListener('orientationchange',sync);
-  if(window.visualViewport){visualViewport.addEventListener('resize',sync);visualViewport.addEventListener('scroll',sync)}
   // lock the page behind an open sheet so touches scroll the sheet, not the page
   const b=document.body;let lockedY=null;
   const update=()=>{
