@@ -30,6 +30,9 @@ const DEBT='กยศ.';
 const fmt=n=>'฿'+Math.abs(n).toLocaleString('th-TH',{maximumFractionDigits:2});
 const num=v=>{const n=parseFloat(String(v??'').replace(/[,\s฿]/g,''));return isFinite(n)&&n>=0?Math.round(n*100)/100:0};
 const today=()=>iso(new Date());
+const okDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&iso(new Date(d+'T00:00:00'))===d;
+const r2=v=>Math.round(v*100)/100;
+const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const LK='ledger.entries.v1',SK='ledger.settings.v1';
 const lread=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v??d}catch(e){return d}};
 const lwrite=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -40,7 +43,7 @@ const clean=e=>{
   return {id:String(e.id||newId()),type,amount:num(e.amount),
     cat:type==='adj'?ADJ_NAME[pot]:type==='save'?POT[pot]:type==='debt'?DEBT:String(e.cat||'อื่นๆ').slice(0,40),
     pot:type==='save'||type==='adj'?pot:'',dir:type==='adj'?(e.dir==='down'?'down':'up'):type==='save'&&e.dir==='wd'?'wd':'dep',
-    note:String(e.note||'').slice(0,200),date:/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date:today(),
+    note:String(e.note||'').slice(0,200),date:okDate(e.date)?e.date:today(),
     by:String(e.by||''),ts:Number(e.ts)||0,
     slip:/^[A-Za-z0-9_-]{6,80}$/.test(e.slip||'')?e.slip:'',ref:String(e.ref||'').slice(0,60),
     ch:type!=='adj'&&CH.includes(e.ch)?e.ch:''};
@@ -64,7 +67,7 @@ const cleanSet=s=>{
 const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e.dir==='wd'?e.amount:-e.amount):e.type==='adj'?(e.pot==='cash'?adjAmt(e):0):-e.amount;
 
 const ld=lread(LK,[]);
-const S={entries:(Array.isArray(ld)?ld:[]).map(clean),set:cleanSet(lread(SK,{})),ym:today().slice(0,7),day:null,q:'',ct:'out',
+const S={entries:(Array.isArray(ld)?ld:[]).filter(isObj).map(clean),set:cleanSet(lread(SK,{})),ym:today().slice(0,7),day:null,q:'',ct:'out',
   mode:'local',canWrite:true,me:'',myName:'',names:{},f:null,sy:+today().slice(0,4),sv:'m'};
 {const st=lread(SK,null);if(st&&st.v!==4)lwrite(SK,S.set)}
 let deferredInstall=null;
@@ -79,12 +82,12 @@ function render(){
   let tin=0,tout=0,tsd=0;
   let tadj=0;
   for(const e of ms){if(e.type==='in')tin+=e.amount;else if(e.type==='out')tout+=e.amount;else if(e.type==='adj')tadj+=cash(e);else tsd-=cash(e)}
-  const bal=tin-tout-tsd+tadj;
+  tin=r2(tin);tout=r2(tout);tsd=r2(tsd);const bal=r2(tin-tout-tsd+tadj);
   $('bal').textContent=(bal<0?'−':'')+fmt(bal);$('bal').classList.toggle('neg',bal<0);
   {const end=S.ym+'-31';let cum=S.set.op||0,before=0;for(const e of S.entries)if(e.date<=end){cum+=cash(e);if(e.date<S.ym+'-01')before+=cash(e)}
-   before+=S.set.op||0;const show=before!==0;$('cumline').hidden=!show;
+   before=r2(before+(S.set.op||0));cum=r2(cum);const show=before!==0;$('cumline').hidden=!show;
    if(show)$('cumline').innerHTML='เงินสดคงเหลือสะสม <b class="num">'+(cum<0?'−':'')+fmt(cum)+'</b> · ยกมาจากเดือนก่อน <span class="num">'+(before<0?'−':'')+fmt(before)+'</span>'}
-  $('tin').textContent='+'+fmt(tin);$('tout').textContent='−'+fmt(tout);$('tsd').textContent=(tsd<0?'+':'−')+fmt(tsd);
+  $('tin').textContent='+'+fmt(tin);$('tout').textContent='−'+fmt(tout);$('tsd').textContent=tsd?(tsd<0?'+':'−')+fmt(tsd):'฿0';
   const base=Math.max(tin,tout+Math.max(tsd,0),1);
   $('aout').style.width=tout/base*100+'%';$('asd').style.width=Math.max(tsd,0)/base*100+'%';
   $('legend').innerHTML=tin>0
@@ -108,12 +111,15 @@ function render(){
   // list
   $('dayfilter').innerHTML=S.day?'<button class="chipx" id="clearday">'+esc(dayLabel(S.day))+' ✕</button>':'';
   const q=S.q.trim().toLowerCase();
-  const ls=ms.filter(e=>(!S.day||e.date===S.day)&&(!q||(e.cat+' '+e.note).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts);
+  const src=q?S.entries:ms;
+  const ls=src.filter(e=>(q||!S.day||e.date===S.day)&&(!q||(e.cat+' '+e.note+' '+(e.ch||'')+' '+e.amount).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts);
+  $('qinfo').hidden=!q;
+  if(q){let tot=0;for(const e of ls)if(e.type==='out')tot+=e.amount;$('qinfo').textContent='ค้นหาทุกเดือน · พบ '+ls.length+' รายการ'+(tot?' · รายจ่ายรวม '+fmt(r2(tot)):'')}
   const multi=new Set(S.entries.map(e=>e.by).filter(Boolean)).size>1;
   let h='',cur='';
   const net={};for(const e of ls)net[e.date]=(net[e.date]||0)+cash(e);
   for(const e of ls){
-    if(e.date!==cur){cur=e.date;h+='<div class="gh"><span>'+esc(dayLabel(cur))+'</span><span class="num">'+(net[cur]<0?'−':'+')+fmt(net[cur])+'</span></div>'}
+    if(e.date!==cur){cur=e.date;h+='<div class="gh"><span>'+esc(dayLabel(cur)+(q&&cur.slice(0,4)!==today().slice(0,4)?' '+(+cur.slice(0,4)+543):''))+'</span><span class="num">'+(r2(net[cur])<0?'−':'+')+fmt(r2(net[cur]))+'</span></div>'}
     const who=multi&&S.names[e.by]?S.names[e.by]:'';
     const title=e.type==='adj'?'ปรับยอด · '+e.cat:e.type==='save'?(e.dir==='wd'?'ถอน · ':'ฝาก · ')+e.cat:e.type==='debt'?'จ่ายหนี้ · '+e.cat:e.cat;
     const sub=[e.note,e.ch,who,e.slip?'มีสลิป':''].filter(Boolean).join(' · ');
@@ -224,7 +230,7 @@ function renderPots(){
   const card=(k)=>{
     const b=potBal(k),g=S2[POT_GOAL[k]]||0,plan=S2[POT_PLAN[k]]||0;
     let mo=0;for(const e of S.entries)if(e.pot===k&&e.date.startsWith(cm)&&(e.type==='save'||e.type==='adj'))mo+=e.type==='adj'?adjAmt(e):e.dir==='wd'?-e.amount:e.amount;
-    let h='<div class="pot'+(k==='stock'?' wide':'')+'"><b>'+POT[k]+'</b><div class="pv num">'+(b<0?'−':'')+fmt(b)+'</div><div class="pm">เดือนนี้ '+(mo<0?'−':'+')+fmt(mo)+'</div>';
+    let h='<div class="pot'+(k==='stock'?' wide':'')+'"><b>'+POT[k]+'</b><div class="pv num">'+(b<0?'−':'')+fmt(b)+'</div><div class="pm">'+(cm===today().slice(0,7)?'เดือนนี้':TMS[+cm.slice(5)-1])+' '+(mo<0?'−':'+')+fmt(mo)+'</div>';
     if(g>0)h+='<div class="pbar"><i style="width:'+Math.min(100,Math.max(0,b/g*100))+'%"></i></div><div class="pm">เป้า '+fmt(g)+' · '+Math.floor(Math.max(0,b)/g*100)+'%</div>';
     if(k==='emergency'){const a=avgSpend();if(a>0)h+='<div class="pm">พอใช้จ่ายได้ ~'+(Math.max(0,b)/a).toFixed(1)+' เดือน</div>'}
     if(plan>0){let dep=0;for(const e of S.entries)if(e.type==='save'&&e.pot===k&&e.dir!=='wd'&&e.date.startsWith(cm))dep+=e.amount;
@@ -234,11 +240,11 @@ function renderPots(){
   };
   let paidM=0;for(const e of S.entries)if(e.type==='debt'&&e.date.startsWith(cm))paidM+=e.amount;
   const {paid,base,rem}=debtInfo(),pct=base>0?Math.min(100,paid/base*100):0;
-  let st;
+  let st;const isCur=cm===today().slice(0,7),mL=isCur?'เดือนนี้':TMS[+cm.slice(5)-1];
   if(rem<=0)st='<span class="tag ok">ปิดหนี้แล้ว</span>';
-  else if(S2.dm>0&&paidM>=S2.dm)st='<span class="tag ok">เดือนนี้จ่ายแล้ว ✓</span>';
-  else if(paidM>0)st='<span class="tag">เดือนนี้จ่ายแล้ว '+fmt(paidM)+(S2.dm?' / '+fmt(S2.dm):'')+'</span>';
-  else st='<span class="tag">เดือนนี้ยังไม่ได้จ่าย</span>';
+  else if(S2.dm>0&&paidM>=S2.dm)st='<span class="tag ok">'+mL+'จ่ายแล้ว ✓</span>';
+  else if(paidM>0)st='<span class="tag">'+mL+'จ่ายแล้ว '+fmt(paidM)+(S2.dm?' / '+fmt(S2.dm):'')+'</span>';
+  else st='<span class="tag">'+mL+'ยังไม่ได้จ่าย</span>';
   let d='<div class="pot debt"><div class="dg"><b>หนี้ กยศ. คงเหลือ</b>'+st+'<div class="pv num">'+fmt(rem)+'</div><div class="pm num" style="text-align:right">จาก '+fmt(base)+'</div></div>'
    +'<div class="pbar"><i style="width:'+pct+'%"></i></div>'
    +'<div class="pm">จ่ายไปแล้ว '+fmt(paid)+' ('+pct.toFixed(1)+'%)'+(S2.dm>0&&rem>0?' · งวดละ '+fmt(S2.dm)+' · อีกประมาณ '+Math.ceil(rem/S2.dm)+' งวด':'')+'</div>';
@@ -302,7 +308,7 @@ function openForm(e,preset){
   S.f.slipMsg='';S.f.busy=false;
   $('ftitle').textContent=e?'แก้ไขรายการ':'เพิ่มรายการ';
   $('famt').value=S.f.amount?String(S.f.amount):'';$('fdate').value=S.f.date;$('fnote').value=S.f.note;$('ferr').textContent='';
-  $('fdel').hidden=!e;$('fdel').classList.remove('armed');$('fdel').textContent='ลบ';
+  $('fdel').hidden=!e;$('fdel').classList.remove('armed');$('fdel').textContent='ลบ';$('fdup').hidden=!e||e.type==='adj';
   paintForm();paintSlip();paintCalc();$('sheet').hidden=false;$('sheet').scrollTop=0;
 }
 function paintForm(){
@@ -311,13 +317,14 @@ function paintForm(){
   $('fdirwrap').hidden=f.type!=='save';
   document.querySelectorAll('#fdir button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===f.dir));
   let list;
-  if(f.type==='save'){list=POTK.map(k=>POT[k]);f.cat=POT[f.pot];$('fcatl').textContent='เก็บเข้ากระเป๋าไหน'}
+  if(f.type==='save'){if(!POTK.includes(f.pot))f.pot='normal';list=POTK.map(k=>POT[k]);f.cat=POT[f.pot];$('fcatl').textContent='เก็บเข้ากระเป๋าไหน'}
   else if(f.type==='debt'){list=[DEBT];f.cat=DEBT;$('fcatl').textContent='หนี้'}
   else{list=CATS[f.type].slice();if(f.cat&&!list.includes(f.cat)&&!Object.values(POT).includes(f.cat)&&f.cat!==DEBT)list.unshift(f.cat);if(!list.includes(f.cat))f.cat=list[0];$('fcatl').textContent='หมวด'}
   $('fcats').innerHTML=list.map(c=>'<button type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===f.cat)+'">'+esc(c)+'</button>').join('');
   $('fchs').innerHTML=CH.map(c=>'<button type="button" data-ch="'+esc(c)+'" aria-pressed="'+(c===f.ch)+'">'+esc(c)+'</button>').join('');
   const t=today(),y=iso(new Date(Date.now()-864e5)),dv=$('fdate').value;
   document.querySelectorAll('#fdq button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.q==='t'?t:y)===dv));
+  paintQuick();paintNotes();
   $('fsave').textContent={out:'บันทึกรายจ่าย',in:'บันทึกรายรับ',save:f.dir==='wd'?'บันทึกการถอน':'บันทึกการออม',debt:'บันทึกการจ่ายหนี้'}[f.type]||'บันทึก';
 }
 const CHK='ledger.lastChannel';
@@ -326,9 +333,41 @@ function paintCalc(){
   if(raw&&/[+\-*/x×÷]/.test(raw.replace(/^-/,''))){el.hidden=false;el.textContent=isNaN(v)||v==null?'คิดเลขไม่ได้ ลองเช็กอีกที':'= '+fmt(v)}else el.hidden=true;
 }
 $('famt').addEventListener('input',paintCalc);
-$('fchs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.f.ch=S.f.ch===b.dataset.ch?'':b.dataset.ch;paintForm()});
-$('fdq').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;$('fdate').value=b.dataset.q==='t'?today():iso(new Date(Date.now()-864e5));paintForm()});
-$('fdate').addEventListener('change',paintForm);
+$('fchs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;S.f.ch=S.f.ch===b.dataset.ch?'':b.dataset.ch;paintForm()});
+$('fdq').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;$('fdate').value=b.dataset.q==='t'?today():iso(new Date(Date.now()-864e5));paintForm()});
+$('fdate').addEventListener('change',()=>{if(S.f)paintForm()});
+// iPhone's number pad has no + − ×: these keys type them into the amount box without closing the keyboard
+$('fkeys').addEventListener('pointerdown',ev=>{const b=ev.target.closest('button');if(!b)return;ev.preventDefault();
+  const el=$('famt'),k=b.dataset.k,v=el.value;let st=el.selectionStart??v.length,en=el.selectionEnd??v.length;
+  if(k==='back'){if(st===en&&st>0)st--;el.value=v.slice(0,st)+v.slice(en);el.setSelectionRange?.(st,st)}
+  else if(k==='c'){el.value=''}
+  else{el.value=v.slice(0,st)+k+v.slice(en);try{el.setSelectionRange(st+1,st+1)}catch(e){}}
+  paintCalc();if(document.activeElement!==el)el.focus()});
+$('fkeys').addEventListener('click',ev=>ev.preventDefault());
+// frequent entries: one tap fills category, note, amount and channel
+function quickList(type){
+  const since=iso(new Date(Date.now()-120*864e5)),m=new Map();
+  for(const e of S.entries){if(e.type!==type||!e.note||e.date<since)continue;const k=e.cat+'|'+e.note;const q=m.get(k)||{cat:e.cat,note:e.note,n:0,ts:0};q.n++;if(e.ts>=q.ts){q.ts=e.ts;q.amount=e.amount;q.ch=e.ch}m.set(k,q)}
+  return [...m.values()].sort((a,b)=>b.n-a.n||b.ts-a.ts).slice(0,6);
+}
+function paintQuick(){
+  const f=S.f,show=!f.id&&(f.type==='out'||f.type==='in'),qs=show?quickList(f.type):[];
+  $('fquickw').hidden=!qs.length;
+  $('fquick').innerHTML=qs.map((q,i)=>'<button type="button" data-q="'+i+'">'+esc(q.note)+' <span class="num">'+fmt(q.amount)+'</span></button>').join('');
+  $('fquick')._q=qs;
+}
+$('fquick').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;const q=$('fquick')._q[+b.dataset.q];if(!q)return;
+  S.f.cat=q.cat;if(q.ch)S.f.ch=q.ch;$('famt').value=String(q.amount);$('fnote').value=q.note;paintForm();paintCalc()});
+function paintNotes(){
+  const f=S.f,seen=new Set(),out=[];
+  for(const e of S.entries.slice().sort((a,b)=>b.ts-a.ts)){if(e.type!==f.type||!e.note||seen.has(e.note))continue;if(f.type!=='save'&&f.cat&&e.cat!==f.cat&&out.length>=10)continue;seen.add(e.note);out.push(e.note);if(out.length>=30)break}
+  $('fnotes').innerHTML=out.map(n=>'<option value="'+esc(n)+'"></option>').join('');
+}
+$('fdup').addEventListener('click',()=>{if(!S.f)return;const a=calcAmt($('famt').value);if(!(a>0)){$('ferr').textContent='ใส่จำนวนเงินที่มากกว่า 0';return}
+  const {busy,slipMsg,reading,warn,...rest}=S.f;
+  put({...rest,id:newId(),ts:Date.now(),amount:a,date:today(),note:$('fnote').value.trim(),slip:'',ref:''});
+  if(S.ym!==today().slice(0,7)){S.ym=today().slice(0,7);S.day=null;render()}
+  closeForm();toast('บันทึกซ้ำเป็นรายการของวันนี้แล้ว')});
 function paintSlip(){
   const f=S.f,box=$('fslip');box.hidden=false;
   if(!f.slip){box.innerHTML='<div class="st">มีสลิปไหม?<small>'+(f.id?'แนบรูปสลิปเก็บไว้กับรายการนี้':'สแกนสลิป แอปจะกรอกยอดเงิน วันที่ และผู้รับให้')+'</small></div><label class="btn" for="slipfile">'+(f.id?'แนบสลิป':'สแกนสลิป')+'</label>';return}
@@ -339,6 +378,7 @@ function closeForm(){$('sheet').hidden=true;S.f=null}
 
 $('form').addEventListener('submit',ev=>{
   ev.preventDefault();
+  if(!S.f)return;
   const a=calcAmt($('famt').value);
   if(!(a>0)){$('ferr').textContent=isNaN(a)?'จำนวนเงินคิดไม่ได้ ลองเช็กอีกที':'ใส่จำนวนเงินที่มากกว่า 0';return}
   if(S.f.busy){$('ferr').textContent='รอสักครู่ กำลังเก็บรูปสลิป';return}
@@ -350,9 +390,9 @@ $('form').addEventListener('submit',ev=>{
   if(e.date.slice(0,7)!==S.ym){S.ym=e.date.slice(0,7);S.day=null;render()}
   closeForm();toast(isEdit?'แก้ไขแล้ว':'บันทึกแล้ว');
 });
-$('ftype').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.f.type=b.dataset.t;S.f.cat='';paintForm()});
-$('fdir').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.f.dir=b.dataset.d;paintForm()});
-$('fcats').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+$('ftype').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;S.f.type=b.dataset.t;S.f.cat='';paintForm()});
+$('fdir').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;S.f.dir=b.dataset.d;paintForm()});
+$('fcats').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;
   if(S.f.type==='save')S.f.pot=POTK.find(k=>POT[k]===b.dataset.c)||'normal';else S.f.cat=b.dataset.c;paintForm()});
 $('fslip').addEventListener('click',ev=>{
   if(ev.target.id==='fthumb')view(ev.target.src);
@@ -429,7 +469,8 @@ async function readSlipInto(f,blob){
   if(S.f!==f)return;
   if(!r){paintSlip();slipMsg(f,ocrW?'อ่านสลิปไม่สำเร็จ กรอกเองได้เลย':'โหลดตัวอ่านสลิปไม่ได้ ต้องต่อเน็ตครั้งแรก แล้วลองใหม่',true);return}
   const hay=[r.to,r.memo].concat(r.lines||[]).join(' ');
-  if(r.amount!=null&&r.amount>0)$('famt').value=String(r.amount);
+  const typed=$('famt').value.trim()!=='';
+  if(!typed&&r.amount!=null&&r.amount>0)$('famt').value=String(r.amount);
   let dateOff=false;
   if(r.date&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)){const gap=(new Date(today())-new Date(r.date))/864e5;if(gap>=-1&&gap<=45)$('fdate').value=r.date;else dateOff=true}
   if(/กยศ|กองทุนเงินให้กู้ยืม/.test(hay)){f.type='debt'}
@@ -563,7 +604,10 @@ $('csv').addEventListener('click',async()=>{
 // ---------- backup / restore ----------
 const BK='ledger.lastBackup';
 function renderBackup(){
-  const t=lread(BK,0);
+  const t=lread(BK,0),snooze=lread('ledger.bkSnooze',0),days=t?Math.floor((Date.now()-t)/864e5):null;
+  const need=S.entries.length>=5&&(days===null||days>=7)&&Date.now()>snooze;
+  $('bkwarn').hidden=!need;
+  if(need)$('bkwarn').innerHTML='<span>'+(days===null?'ยังไม่เคยสำรองข้อมูล':'ไม่ได้สำรองข้อมูลมา '+days+' วัน')+' ข้อมูลอยู่ในเครื่องนี้เครื่องเดียว</span><div><button class="bkgo" data-bk="go">สำรองเลย</button><button class="bklater" data-bk="later">ไว้ทีหลัง</button></div>';
   $('bkinfo').textContent=(t?'สำรองล่าสุด '+dayLabel(iso(new Date(t)))+' · ':'ยังไม่เคยสำรอง · ')+'ข้อมูลทั้งหมดอยู่ในเครื่องนี้เท่านั้น ถ้าลบแอปหรือเปลี่ยนเครื่องโดยไม่สำรองไว้ ข้อมูลจะหาย';
 }
 const toDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
@@ -582,6 +626,8 @@ $('backup').addEventListener('click',async()=>{
   }catch(e){toast('สำรองไม่สำเร็จ ลองอีกครั้ง')}
   btn.disabled=false;btn.textContent='สำรองข้อมูล (ไฟล์)';
 });
+$('bkwarn').addEventListener('click',ev=>{const b=ev.target.closest('[data-bk]');if(!b)return;
+  if(b.dataset.bk==='go')$('backup').click();else{lwrite('ledger.bkSnooze',Date.now()+3*864e5);renderBackup()}});
 $('restorefile').addEventListener('change',async ev=>{
   const file=ev.target.files&&ev.target.files[0];ev.target.value='';if(!file)return;
   try{
@@ -589,11 +635,12 @@ $('restorefile').addEventListener('change',async ev=>{
     if(!d||d.app!=='khawbam'||!Array.isArray(d.entries))throw 0;
     let n=0;
     for(const [id,u] of Object.entries(d.slips||{})){if(/^data:image\//.test(u)){try{await slipPut(id,await (await fetch(u)).blob())}catch(e){}}}
+    const before={entries:S.entries.slice(),set:S.set};
     const map=new Map(S.entries.map(e=>[e.id,e]));
-    for(const r of d.entries){const e=clean(r);if(!map.has(e.id))n++;map.set(e.id,e)}
+    for(const r of d.entries){if(!isObj(r))continue;const e=clean(r);if(!map.has(e.id))n++;map.set(e.id,e)}
     S.entries=[...map.values()];persist();
-    if(d.settings)saveSettings(d.settings);
-    render();toast('กู้คืนแล้ว เพิ่ม '+n+' รายการใหม่');
+    if(isObj(d.settings))saveSettings(d.settings);
+    render();toast('กู้คืนแล้ว เพิ่ม '+n+' รายการใหม่','เลิกทำ',()=>{S.entries=before.entries;persist();saveSettings(before.set);toast('ยกเลิกการกู้คืนแล้ว')});
   }catch(e){toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอปนี้')}
 });
 
@@ -635,7 +682,20 @@ renderInstall();
 // ---------- start ----------
 render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator){
+  const hadCtl=!!navigator.serviceWorker.controller;let reloading=false,pendingReload=false;
+  const sheetOpen=()=>[...document.querySelectorAll('.sheet')].some(x=>!x.hidden);
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtl||reloading)return;if(sheetOpen()){pendingReload=true;return}reloading=true;location.reload()});
+  new MutationObserver(()=>{if(pendingReload&&!sheetOpen()&&!reloading){reloading=true;location.reload()}}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['hidden']});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})});
+}
+// coming back to the app on a new day/month: keep "this month" current
+let lastToday=today();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;const t=today();if(t===lastToday)return;
+  if(S.ym===lastToday.slice(0,7))S.ym=t.slice(0,7);lastToday=t;render()});
+// another tab/window of the app changed the data
+addEventListener('storage',ev=>{if(ev.key===LK){const v=lread(LK,[]);S.entries=(Array.isArray(v)?v:[]).filter(isObj).map(clean);render()}else if(ev.key===SK){S.set=cleanSet(lread(SK,{}));render()}});
 // tidy slip images that no entry uses (from forms closed without saving)
 setTimeout(async()=>{try{const used=new Set(S.entries.map(e=>e.slip).filter(Boolean));for(const k of await slipKeys())if(!used.has(k)&&!(S.f&&S.f.slip===k))await slipDel(k)}catch(e){}},4000);
 }

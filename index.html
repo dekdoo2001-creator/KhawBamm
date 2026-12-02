@@ -175,6 +175,14 @@ label.fl small{color:var(--mute)}
 .tiles>div.w{grid-column:1/-1}
 .tiles span{font-size:13px;color:var(--mute)}.tiles b{font-size:clamp(17px,5vw,22px);font-weight:600}.tiles small{font-size:12px;color:var(--mute)}
 .sh{font-size:16px;margin:22px 0 4px}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.keys button{height:44px;border:1px solid var(--con);background:var(--plane);border-radius:12px;font-size:22px;font-weight:500;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.keys button:active{background:var(--con)}
+.dup{height:54px;border:1px solid var(--ink);background:none;border-radius:14px;padding:0 14px;font-size:15px}
+.bkwarn{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;background:var(--y);color:#141414;border-radius:14px;padding:10px 12px 10px 14px;margin-top:12px;font-size:14px}
+.bkwarn div{display:flex;gap:6px}.bkwarn button{border:0;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;min-height:38px}
+.bkgo{background:#141414;color:#fff}.bklater{background:transparent;color:#141414;text-decoration:underline}
+#qinfo{margin:8px 0 0}
 .viewer{position:fixed;inset:0;background:#000d;z-index:40;display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .viewer img{max-width:100%;max-height:100%;border-radius:10px}
 </style>
@@ -182,6 +190,7 @@ label.fl small{color:var(--mute)}
 <body>
 <div class="app">
   <header class="top"><h1>บัญชีรายรับ-รายจ่าย</h1><div class="status" id="status">เก็บในเครื่องนี้</div></header>
+  <div class="bkwarn" id="bkwarn" hidden></div>
   <div class="month">
     <button class="ib" id="prev" aria-label="เดือนก่อน">‹</button>
     <b id="mlabel"></b>
@@ -219,6 +228,7 @@ label.fl small{color:var(--mute)}
     <input class="search" id="q" type="search" placeholder="ค้นหาหมวดหรือโน้ต" aria-label="ค้นหา">
     <button class="tb" id="csv">คัดลอก CSV</button>
   </div>
+  <p class="hint" id="qinfo" hidden></p>
   <div id="dayfilter"></div>
   <div id="list"></div>
 
@@ -245,10 +255,11 @@ label.fl small{color:var(--mute)}
     <div class="seg" role="group" aria-label="ประเภทรายการ" id="ftype"><button type="button" data-t="out">รายจ่าย</button><button type="button" data-t="in">รายรับ</button><button type="button" data-t="save">เงินเก็บ</button><button type="button" data-t="debt">จ่ายหนี้</button></div>
     <div class="slip" id="fslip" hidden></div>
     <div class="amtin"><span>฿</span><input id="famt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="จำนวนเงิน"></div>
+    <div class="keys" id="fkeys" aria-label="ปุ่มคิดเลข"><button type="button" data-k="+" aria-label="บวก">+</button><button type="button" data-k="-" aria-label="ลบ">−</button><button type="button" data-k="*" aria-label="คูณ">×</button><button type="button" data-k="back" aria-label="ลบตัวอักษร">⌫</button></div>
     <p class="calc num" id="fcalc" hidden></p>
-    <p class="hint" style="margin:4px 0 0">พิมพ์บวกลบได้ เช่น 120+45</p>
     <div class="err" id="ferr"></div>
     <div id="fdirwrap" hidden><span class="fl">ฝากหรือถอน</span><div class="seg" role="group" id="fdir"><button type="button" data-d="dep">ฝากเข้า</button><button type="button" data-d="wd">ถอนออกมาใช้</button></div></div>
+    <div id="fquickw" hidden><span class="fl">ใช้บ่อย · แตะเพื่อกรอกให้</span><div class="chips sm" id="fquick"></div></div>
     <span class="fl" id="fcatl">หมวด</span>
     <div class="chips" id="fcats"></div>
     <span class="fl">ช่องทาง (ไม่ใส่ก็ได้)</span>
@@ -256,8 +267,8 @@ label.fl small{color:var(--mute)}
     <label class="fl" for="fdate">วันที่</label>
     <div class="drow"><input class="in" id="fdate" type="date"><div class="seg" id="fdq" role="group" aria-label="เลือกวันเร็ว"><button type="button" data-q="t">วันนี้</button><button type="button" data-q="y">เมื่อวาน</button></div></div>
     <label class="fl" for="fnote">โน้ต (ไม่ใส่ก็ได้)</label>
-    <input class="in" id="fnote" maxlength="200" placeholder="เช่น ข้าวมันไก่ร้านหน้ามอ">
-    <div class="acts"><button type="button" class="del" id="fdel" hidden>ลบ</button><button type="submit" class="save" id="fsave">บันทึก</button></div>
+    <input class="in" id="fnote" maxlength="200" placeholder="เช่น ข้าวมันไก่ร้านหน้ามอ" list="fnotes" autocomplete="off"><datalist id="fnotes"></datalist>
+    <div class="acts"><button type="button" class="del" id="fdel" hidden>ลบ</button><button type="button" class="dup" id="fdup" hidden>ทำซ้ำวันนี้</button><button type="submit" class="save" id="fsave">บันทึก</button></div>
   </form>
 </div>
 
