@@ -180,7 +180,7 @@ function openForm(e,preset){
   $('ftitle').textContent=e?'แก้ไขรายการ':'เพิ่มรายการ';
   $('famt').value=S.f.amount?String(S.f.amount):'';$('fdate').value=S.f.date;$('fnote').value=S.f.note;$('ferr').textContent='';
   $('fdel').hidden=!e;$('fdel').classList.remove('armed');$('fdel').textContent='ลบ';
-  paintForm();paintSlip();$('sheet').hidden=false;
+  paintForm();paintSlip();$('sheet').hidden=false;$('form').scrollTop=0;
 }
 function paintForm(){
   const f=S.f;
@@ -246,7 +246,7 @@ async function handleSlip(file){
   f.slip=id;f.busy=true;f.slipMsg='';urlCache[id]=URL.createObjectURL(file);paintSlip();
   const img=await shrink(file);
   try{await slipPut(id,img);f.slipMsg=''}catch(e){f.slip='';f.slipMsg='';toast('เก็บรูปสลิปในเครื่องไม่ได้')}
-  f.busy=false;if(S.f===f){paintSlip();$('famt').focus()}
+  f.busy=false;if(S.f===f)paintSlip();
 }
 $('slipfile').addEventListener('change',ev=>{const file=ev.target.files&&ev.target.files[0];ev.target.value='';if(file)handleSlip(file)});
 
@@ -268,7 +268,7 @@ function openAdj(pot,entry){
   $('adjdate').value=entry?entry.date:(S.ym===today().slice(0,7)?today():S.ym+'-01');
   $('adjnote').value=entry?entry.note:'';$('adjerr').textContent='';
   $('adjdel').hidden=!entry;$('adjdel').classList.remove('armed');$('adjdel').textContent='ลบ';
-  paintAdj();$('adjsheet').hidden=false;setTimeout(()=>$('adjamt').focus(),60);
+  paintAdj();$('adjsheet').hidden=false;$('adjform').scrollTop=0;
 }
 function adjDelta(){
   const v=num($('adjamt').value),cur=curBal(A.pot,A.entry&&A.entry.id);
@@ -281,7 +281,7 @@ function paintAdj(){
   const r=adjDelta(),has=$('adjamt').value.trim()!=='';
   $('adjprev').textContent='ตอนนี้ '+(r.cur<0?'−':'')+fmt(r.cur)+(has?' → ยอดใหม่ '+(r.next<0?'−':'')+fmt(r.next)+(r.delta?' ('+(r.delta<0?'−':'+')+fmt(r.delta)+')':' (ไม่เปลี่ยน)'):'');
 }
-$('adjmode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;A.mode=b.dataset.m;paintAdj();$('adjamt').focus()});
+$('adjmode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;A.mode=b.dataset.m;paintAdj()});
 $('adjamt').addEventListener('input',paintAdj);
 $('adjform').addEventListener('submit',ev=>{
   ev.preventDefault();
@@ -391,6 +391,29 @@ addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();deferredInstall=
 addEventListener('appinstalled',()=>{deferredInstall=null;$('install').hidden=true;toast('ติดตั้งแล้ว เปิดจากหน้าจอโฮมได้เลย')});
 $('install').addEventListener('click',async ev=>{if(ev.target.id!=='doinstall'||!deferredInstall)return;deferredInstall.prompt();try{await deferredInstall.userChoice}catch(e){}deferredInstall=null;renderInstall()});
 renderInstall();
+
+// ---------- bottom sheets: fit the visible screen and scroll on iPhone ----------
+(()=>{
+  const st=document.createElement('style');
+  st.textContent=".sheet{inset:auto!important;left:0!important;right:0!important;top:var(--vvt,0px)!important;height:var(--vvh,100vh)!important}"
+   +".panel{max-height:calc(var(--vvh,100vh) - max(12px,env(safe-area-inset-top)))!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}"
+   +".viewer{inset:auto!important;left:0!important;right:0!important;top:var(--vvt,0px)!important;height:var(--vvh,100vh)!important;overflow:auto;overscroll-behavior:contain}";
+  document.head.append(st);
+  const root=document.documentElement.style;
+  const sync=()=>{const v=window.visualViewport;root.setProperty('--vvh',(v?v.height:innerHeight)+'px');root.setProperty('--vvt',(v?v.offsetTop:0)+'px')};
+  sync();addEventListener('resize',sync);addEventListener('orientationchange',sync);
+  if(window.visualViewport){visualViewport.addEventListener('resize',sync);visualViewport.addEventListener('scroll',sync)}
+  // lock the page behind an open sheet so touches scroll the sheet, not the page
+  const b=document.body;let lockedY=null;
+  const update=()=>{
+    const open=[...document.querySelectorAll('.sheet,.viewer')].some(x=>!x.hidden);
+    if(open&&lockedY===null){lockedY=scrollY;Object.assign(b.style,{position:'fixed',top:-lockedY+'px',left:'0',right:'0',width:'100%'})}
+    else if(!open&&lockedY!==null){const y=lockedY;lockedY=null;Object.assign(b.style,{position:'',top:'',left:'',right:'',width:''});scrollTo(0,y)}
+  };
+  new MutationObserver(update).observe(b,{subtree:true,attributes:true,attributeFilter:['hidden'],childList:true});
+  // keep the field being typed in visible above the keyboard
+  document.addEventListener('focusin',ev=>{const t=ev.target;if(t.closest&&t.closest('.panel')&&/INPUT|TEXTAREA|SELECT/.test(t.tagName))setTimeout(()=>{try{t.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}},350)});
+})();
 
 // ---------- start ----------
 render();
