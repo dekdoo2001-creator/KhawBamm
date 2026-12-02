@@ -17,19 +17,22 @@ const lread=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');retu
 const lwrite=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const newId=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
 const clean=e=>{
-  const type=['in','out','save','debt'].includes(e.type)?e.type:'out';
-  const pot=e.pot==='emergency'?'emergency':'normal';
+  const type=['in','out','save','debt','adj'].includes(e.type)?e.type:'out';
+  const pot=type==='adj'?(ADJ_POTS.includes(e.pot)?e.pot:'cash'):e.pot==='emergency'?'emergency':'normal';
   return {id:String(e.id||newId()),type,amount:num(e.amount),
-    cat:type==='save'?POT[pot]:type==='debt'?DEBT:String(e.cat||'อื่นๆ').slice(0,40),
-    pot:type==='save'?pot:'',dir:type==='save'&&e.dir==='wd'?'wd':'dep',
+    cat:type==='adj'?ADJ_NAME[pot]:type==='save'?POT[pot]:type==='debt'?DEBT:String(e.cat||'อื่นๆ').slice(0,40),
+    pot:type==='save'||type==='adj'?pot:'',dir:type==='adj'?(e.dir==='down'?'down':'up'):type==='save'&&e.dir==='wd'?'wd':'dep',
     note:String(e.note||'').slice(0,200),date:/^\d{4}-\d{2}-\d{2}$/.test(e.date)?e.date:today(),
     by:String(e.by||''),ts:Number(e.ts)||0,
     slip:/^[A-Za-z0-9_-]{6,80}$/.test(e.slip||'')?e.slip:'',ref:String(e.ref||'').slice(0,60)};
 };
+const ADJ_POTS=['cash','normal','emergency','debt'];
+const ADJ_NAME={cash:'เงินคงเหลือใช้ได้',normal:'เงินเก็บปกติ',emergency:'เงินเก็บฉุกเฉิน',debt:'หนี้ กยศ.'};
+const adjAmt=e=>e.dir==='down'?-e.amount:e.amount;
 const DEF={ns:0,ng:0,es:0,eg:0,ds:250000,dm:0};
 const cleanSet=s=>{const o={};for(const k in DEF)o[k]=s&&s[k]!=null?num(s[k]):DEF[k];return o};
 // how an entry changes spendable cash
-const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e.dir==='wd'?e.amount:-e.amount):-e.amount;
+const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e.dir==='wd'?e.amount:-e.amount):e.type==='adj'?(e.pot==='cash'?adjAmt(e):0):-e.amount;
 
 const ld=lread(LK,[]);
 const S={entries:(Array.isArray(ld)?ld:[]).map(clean),set:cleanSet(lread(SK,{})),ym:today().slice(0,7),day:null,q:'',ct:'out',
@@ -44,8 +47,9 @@ function render(){
   $('next').disabled=S.ym>=today().slice(0,7);
   const ms=S.entries.filter(e=>e.date.startsWith(S.ym));
   let tin=0,tout=0,tsd=0;
-  for(const e of ms){if(e.type==='in')tin+=e.amount;else if(e.type==='out')tout+=e.amount;else tsd-=cash(e)}
-  const bal=tin-tout-tsd;
+  let tadj=0;
+  for(const e of ms){if(e.type==='in')tin+=e.amount;else if(e.type==='out')tout+=e.amount;else if(e.type==='adj')tadj+=cash(e);else tsd-=cash(e)}
+  const bal=tin-tout-tsd+tadj;
   $('bal').textContent=(bal<0?'−':'')+fmt(bal);$('bal').classList.toggle('neg',bal<0);
   $('tin').textContent='+'+fmt(tin);$('tout').textContent='−'+fmt(tout);$('tsd').textContent=(tsd<0?'+':'−')+fmt(tsd);
   const base=Math.max(tin,tout+Math.max(tsd,0),1);
@@ -77,16 +81,19 @@ function render(){
   for(const e of ls){
     if(e.date!==cur){cur=e.date;h+='<div class="gh"><span>'+esc(dayLabel(cur))+'</span><span class="num">'+(net[cur]<0?'−':'+')+fmt(net[cur])+'</span></div>'}
     const who=multi&&S.names[e.by]?S.names[e.by]:'';
-    const title=e.type==='save'?(e.dir==='wd'?'ถอน · ':'ฝาก · ')+e.cat:e.type==='debt'?'จ่ายหนี้ · '+e.cat:e.cat;
+    const title=e.type==='adj'?'ปรับยอด · '+e.cat:e.type==='save'?(e.dir==='wd'?'ถอน · ':'ฝาก · ')+e.cat:e.type==='debt'?'จ่ายหนี้ · '+e.cat:e.cat;
     const sub=[e.note,who,e.slip?'มีสลิป':''].filter(Boolean).join(' · ');
-    const c=cash(e),sv=e.type==='save'||e.type==='debt';
-    h+='<button class="row" data-id="'+esc(e.id)+'"><span class="ic'+(sv?' sv':'')+'">'+esc(sv?(e.type==='debt'?'ห':'ก'):(e.cat.replace(/^[เแโใไ]/,'')||'?')[0])+'</span><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><span class="amt num a-'+e.type+'">'+(c<0?'−':'+')+fmt(e.amount)+'</span></button>';
+    const c=e.type==='adj'?adjAmt(e):cash(e),sv=e.type!=='in'&&e.type!=='out';
+    h+='<button class="row" data-id="'+esc(e.id)+'"><span class="ic'+(sv?' sv':'')+'">'+esc(sv?(e.type==='debt'?'ห':e.type==='adj'?'ป':'ก'):(e.cat.replace(/^[เแโใไ]/,'')||'?')[0])+'</span><span><b>'+esc(title)+'</b><small>'+esc(sub)+'</small></span><span class="amt num a-'+e.type+'">'+(c<0?'−':'+')+fmt(e.amount)+'</span></button>';
   }
   $('list').innerHTML=h||'<div class="empty">'+(ms.length?'ไม่พบรายการที่ค้นหา':'ยังไม่มีรายการในเดือนนี้<br>แตะ “+ เพิ่มรายการ” หรือ “สแกนสลิป” เพื่อเริ่มจด')+'</div>';
   renderBackup();
 }
 
-function potBal(k){let b=k==='normal'?S.set.ns:S.set.es;for(const e of S.entries)if(e.type==='save'&&e.pot===k)b+=e.dir==='wd'?-e.amount:e.amount;return b}
+function potBal(k,skip){let b=k==='normal'?S.set.ns:S.set.es;for(const e of S.entries){if(e.id===skip)continue;if(e.type==='save'&&e.pot===k)b+=e.dir==='wd'?-e.amount:e.amount;if(e.type==='adj'&&e.pot===k)b+=adjAmt(e)}return b}
+function debtInfo(skip){let paid=0,adj=0;for(const e of S.entries){if(e.id===skip)continue;if(e.type==='debt')paid+=e.amount;if(e.type==='adj'&&e.pot==='debt')adj+=adjAmt(e)}const base=Math.max(0,S.set.ds+adj);return {paid,base,rem:Math.max(0,base-paid)}}
+function cashBal(ym,skip){let b=0;for(const e of S.entries)if(e.id!==skip&&e.date.startsWith(ym))b+=cash(e);return b}
+function curBal(pot,skip){return pot==='debt'?debtInfo(skip).rem:pot==='cash'?cashBal(S.ym,skip):potBal(pot,skip)}
 function avgSpend(){
   const byM={};for(const e of S.entries)if(e.type==='out'){const k=e.date.slice(0,7);byM[k]=(byM[k]||0)+e.amount}
   const ks=Object.keys(byM).sort().slice(-3);return ks.length?ks.reduce((a,k)=>a+byM[k],0)/ks.length:0;
@@ -95,24 +102,25 @@ function renderPots(){
   const S2=S.set,cm=S.ym;
   const card=(k)=>{
     const b=potBal(k),g=k==='normal'?S2.ng:S2.eg;
-    let mo=0;for(const e of S.entries)if(e.type==='save'&&e.pot===k&&e.date.startsWith(cm))mo+=e.dir==='wd'?-e.amount:e.amount;
+    let mo=0;for(const e of S.entries)if(e.pot===k&&e.date.startsWith(cm)&&(e.type==='save'||e.type==='adj'))mo+=e.type==='adj'?adjAmt(e):e.dir==='wd'?-e.amount:e.amount;
     let h='<div class="pot"><b>'+POT[k]+'</b><div class="pv num">'+(b<0?'−':'')+fmt(b)+'</div><div class="pm">เดือนนี้ '+(mo<0?'−':'+')+fmt(mo)+'</div>';
     if(g>0)h+='<div class="pbar"><i style="width:'+Math.min(100,Math.max(0,b/g*100))+'%"></i></div><div class="pm">เป้า '+fmt(g)+' · '+Math.floor(Math.max(0,b)/g*100)+'%</div>';
     if(k==='emergency'){const a=avgSpend();if(a>0)h+='<div class="pm">พอใช้จ่ายได้ ~'+(Math.max(0,b)/a).toFixed(1)+' เดือน</div>'}
-    if(S.canWrite)h+='<button class="pb" data-quick="save:'+k+'">ฝาก / ถอน</button>';
+    if(S.canWrite)h+='<div class="pbs"><button class="pb" data-quick="save:'+k+'">ฝาก/ถอน</button><button class="pb" data-adj="'+k+'">ปรับยอด</button></div>';
     return h+'</div>';
   };
-  let paid=0,paidM=0;for(const e of S.entries)if(e.type==='debt'){paid+=e.amount;if(e.date.startsWith(cm))paidM+=e.amount}
-  const rem=Math.max(0,S2.ds-paid),pct=S2.ds>0?Math.min(100,paid/S2.ds*100):0;
+  let paidM=0;for(const e of S.entries)if(e.type==='debt'&&e.date.startsWith(cm))paidM+=e.amount;
+  const {paid,base,rem}=debtInfo(),pct=base>0?Math.min(100,paid/base*100):0;
   let st;
   if(rem<=0)st='<span class="tag ok">ปิดหนี้แล้ว</span>';
   else if(S2.dm>0&&paidM>=S2.dm)st='<span class="tag ok">เดือนนี้จ่ายแล้ว ✓</span>';
   else if(paidM>0)st='<span class="tag">เดือนนี้จ่ายแล้ว '+fmt(paidM)+(S2.dm?' / '+fmt(S2.dm):'')+'</span>';
   else st='<span class="tag">เดือนนี้ยังไม่ได้จ่าย</span>';
-  let d='<div class="pot debt"><div class="dg"><b>หนี้ กยศ. คงเหลือ</b>'+st+'<div class="pv num">'+fmt(rem)+'</div><div class="pm num" style="text-align:right">จาก '+fmt(S2.ds)+'</div></div>'
+  let d='<div class="pot debt"><div class="dg"><b>หนี้ กยศ. คงเหลือ</b>'+st+'<div class="pv num">'+fmt(rem)+'</div><div class="pm num" style="text-align:right">จาก '+fmt(base)+'</div></div>'
    +'<div class="pbar"><i style="width:'+pct+'%"></i></div>'
    +'<div class="pm">จ่ายไปแล้ว '+fmt(paid)+' ('+pct.toFixed(1)+'%)'+(S2.dm>0&&rem>0?' · งวดละ '+fmt(S2.dm)+' · อีกประมาณ '+Math.ceil(rem/S2.dm)+' งวด':'')+'</div>';
   if(!S2.dm&&S.canWrite)d+='<div class="pm">ยังไม่ได้ใส่ยอดผ่อนต่อเดือน · <button class="lnk" data-openset style="padding:0">ใส่ตอนนี้</button></div>';
+  if(S.canWrite)d+='<div class="pm"><button class="lnk" data-adj="debt" style="padding:4px 0">ปรับยอดหนี้</button></div>';
   if(S.canWrite&&rem>0)d+='<button class="pb" data-quick="debt">บันทึกจ่ายงวดนี้'+(S2.dm?' '+fmt(S2.dm):'')+'</button>';
   $('pots').innerHTML=card('normal')+card('emergency')+d+'</div>';
 }
@@ -242,6 +250,52 @@ async function handleSlip(file){
 }
 $('slipfile').addEventListener('change',ev=>{const file=ev.target.files&&ev.target.files[0];ev.target.value='';if(file)handleSlip(file)});
 
+// ---------- adjust any balance ----------
+const A={pot:'',entry:null,mode:'set'};
+function openAdj(pot,entry){
+  A.pot=pot;A.entry=entry||null;A.mode=entry?(entry.dir==='down'?'down':'up'):'set';
+  $('adjtitle').textContent='ปรับยอด'+ADJ_NAME[pot];
+  $('adjinfo').textContent=pot==='cash'
+    ?'ใช้เมื่อเงินในแอปไม่ตรงกับเงินจริง ยอดนี้จะเปลี่ยน "เงินคงเหลือใช้ได้" ของเดือน '+TM[+S.ym.slice(5)-1]
+    :'ปรับได้ทุกเมื่อ ไม่กระทบเงินคงเหลือใช้ได้ และไม่นับเป็นรายรับ-รายจ่าย';
+  $('adjamt').value=entry?String(entry.amount):'';
+  $('adjdate').value=entry?entry.date:(S.ym===today().slice(0,7)?today():S.ym+'-01');
+  $('adjnote').value=entry?entry.note:'';$('adjerr').textContent='';
+  $('adjdel').hidden=!entry;$('adjdel').classList.remove('armed');$('adjdel').textContent='ลบ';
+  paintAdj();$('adjsheet').hidden=false;setTimeout(()=>$('adjamt').focus(),60);
+}
+function adjDelta(){
+  const v=num($('adjamt').value),cur=curBal(A.pot,A.entry&&A.entry.id);
+  if(A.mode==='set')return {delta:Math.round((v-cur)*100)/100,cur,next:v,v};
+  const d=A.mode==='down'?-v:v;return {delta:d,cur,next:Math.round((cur+d)*100)/100,v};
+}
+function paintAdj(){
+  document.querySelectorAll('#adjmode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===A.mode));
+  $('adjlbl').textContent=A.mode==='set'?'ยอดที่ถูกต้องตอนนี้':A.mode==='up'?'เพิ่มเท่าไร':'ลดเท่าไร';
+  const r=adjDelta(),has=$('adjamt').value.trim()!=='';
+  $('adjprev').textContent='ตอนนี้ '+(r.cur<0?'−':'')+fmt(r.cur)+(has?' → ยอดใหม่ '+(r.next<0?'−':'')+fmt(r.next)+(r.delta?' ('+(r.delta<0?'−':'+')+fmt(r.delta)+')':' (ไม่เปลี่ยน)'):'');
+}
+$('adjmode').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;A.mode=b.dataset.m;paintAdj();$('adjamt').focus()});
+$('adjamt').addEventListener('input',paintAdj);
+$('adjform').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  if($('adjamt').value.trim()===''){$('adjerr').textContent='ใส่จำนวนเงิน';return}
+  const r=adjDelta();
+  if(A.mode!=='set'&&!(r.v>0)){$('adjerr').textContent='ใส่จำนวนที่มากกว่า 0';return}
+  if(!r.delta){$('adjsheet').hidden=true;toast('ยอดเท่าเดิม ไม่ได้ปรับ');return}
+  const e={...(A.entry||{id:newId(),ts:Date.now()}),type:'adj',pot:A.pot,dir:r.delta<0?'down':'up',amount:Math.abs(r.delta),date:$('adjdate').value||today(),note:$('adjnote').value.trim()};
+  put(e);$('adjsheet').hidden=true;toast('ปรับยอด'+ADJ_NAME[A.pot]+' เป็น '+(r.next<0?'−':'')+fmt(r.next)+' แล้ว');
+});
+let adjArm=null;
+$('adjdel').addEventListener('click',()=>{
+  const b=$('adjdel');
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='แตะอีกครั้งเพื่อลบ';clearTimeout(adjArm);adjArm=setTimeout(()=>{b.classList.remove('armed');b.textContent='ลบ'},3000);return}
+  $('adjsheet').hidden=true;remove(A.entry.id);
+});
+$('adjclose').addEventListener('click',()=>$('adjsheet').hidden=true);
+$('adjsheet').addEventListener('click',ev=>{if(ev.target===$('adjsheet'))$('adjsheet').hidden=true});
+$('baladj').addEventListener('click',()=>openAdj('cash'));
+
 // ---------- settings form ----------
 const SF={ns:'s_ns',ng:'s_ng',es:'s_es',eg:'s_eg',ds:'s_ds',dm:'s_dm'};
 function openSet(){
@@ -253,12 +307,13 @@ $('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={};for(c
 $('sclose').addEventListener('click',()=>$('setsheet').hidden=true);
 $('setsheet').addEventListener('click',ev=>{if(ev.target===$('setsheet'))$('setsheet').hidden=true});
 $('openset').addEventListener('click',openSet);
-document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;if(!$('viewer').hidden)$('viewer').click();else if(!$('setsheet').hidden)$('setsheet').hidden=true;else if(!$('sheet').hidden)closeForm()});
+document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;if(!$('viewer').hidden)$('viewer').click();else if(!$('adjsheet').hidden)$('adjsheet').hidden=true;else if(!$('setsheet').hidden)$('setsheet').hidden=true;else if(!$('sheet').hidden)closeForm()});
 
 // ---------- page events ----------
 $('fab').addEventListener('click',()=>openForm(null));
 $('pots').addEventListener('click',ev=>{
   if(ev.target.closest('[data-openset]'))return openSet();
+  const a=ev.target.closest('[data-adj]');if(a)return openAdj(a.dataset.adj);
   const b=ev.target.closest('[data-quick]');if(!b)return;
   const [t,k]=b.dataset.quick.split(':');
   if(t==='save')openForm(null,{type:'save',pot:k,dir:'dep'});
@@ -270,12 +325,12 @@ $('strip').addEventListener('click',ev=>{const b=ev.target.closest('[data-day]')
 $('dayfilter').addEventListener('click',ev=>{if(ev.target.closest('#clearday')){S.day=null;render()}});
 document.querySelectorAll('[data-ct]').forEach(b=>b.addEventListener('click',()=>{S.ct=b.dataset.ct;render()}));
 $('q').addEventListener('input',ev=>{S.q=ev.target.value;render()});
-$('list').addEventListener('click',ev=>{const r=ev.target.closest('.row');if(!r||!S.canWrite)return;const e=S.entries.find(x=>x.id===r.dataset.id);if(e)openForm(e)});
+$('list').addEventListener('click',ev=>{const r=ev.target.closest('.row');if(!r||!S.canWrite)return;const e=S.entries.find(x=>x.id===r.dataset.id);if(e)(e.type==='adj'?openAdj(e.pot,e):openForm(e))});
 $('csv').addEventListener('click',async()=>{
   const ms=S.entries.filter(e=>e.date.startsWith(S.ym)).sort((a,b)=>a.date<b.date?-1:1);
   const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
-  const TL={in:'รายรับ',out:'รายจ่าย',save:'เงินเก็บ',debt:'จ่ายหนี้'};
-  const txt=['วันที่,ประเภท,หมวด,ฝาก/ถอน,จำนวนเงิน,โน้ต,เลขอ้างอิงสลิป'].concat(ms.map(e=>[e.date,TL[e.type],q(e.cat),e.type==='save'?(e.dir==='wd'?'ถอน':'ฝาก'):'',e.amount,q(e.note),q(e.ref)].join(','))).join('\n');
+  const TL={in:'รายรับ',out:'รายจ่าย',save:'เงินเก็บ',debt:'จ่ายหนี้',adj:'ปรับยอด'};
+  const txt=['วันที่,ประเภท,หมวด,ฝาก/ถอน,จำนวนเงิน,โน้ต,เลขอ้างอิงสลิป'].concat(ms.map(e=>[e.date,TL[e.type],q(e.cat),e.type==='save'?(e.dir==='wd'?'ถอน':'ฝาก'):e.type==='adj'?(e.dir==='down'?'ลด':'เพิ่ม'):'',e.amount,q(e.note),q(e.ref)].join(','))).join('\n');
   try{await navigator.clipboard.writeText(txt);toast('คัดลอก '+ms.length+' รายการแล้ว วางใน Excel/Sheets ได้เลย')}catch(e){toast('คัดลอกไม่ได้ในหน้านี้')}
 });
 

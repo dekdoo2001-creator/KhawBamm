@@ -65,6 +65,9 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 .pots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .pot{background:var(--plane);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:4px}
 .pot b{font-weight:600;font-size:15px}
+.pbs{margin-top:auto;padding-top:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pbs .pb{margin:0;font-size:13px;padding:0 4px}
+.balrow{display:flex;align-items:center;gap:10px}.balrow .lnk{font-size:13px;padding:4px 0}
+.amt.a-adj{color:var(--mute)}
 .pv{font-size:clamp(20px,6vw,26px);font-weight:600;line-height:1.15}
 .pm{font-size:13px;color:var(--mute)}
 .pbar{height:6px;border-radius:9px;background:var(--con);overflow:hidden;margin:6px 0 2px}
@@ -152,7 +155,7 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
     <button class="ib" id="next" aria-label="เดือนถัดไป">›</button>
   </div>
   <section aria-label="สรุปเดือนนี้">
-    <div class="lbl">เงินคงเหลือใช้ได้เดือนนี้</div>
+    <div class="lbl balrow">เงินคงเหลือใช้ได้เดือนนี้ <button class="lnk" id="baladj">ปรับยอด</button></div>
     <div class="bal num" id="bal">฿0</div>
     <div class="io">
       <div><div class="lbl">รายรับ</div><div class="v num" id="tin">฿0</div></div>
@@ -236,6 +239,22 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
   </form>
 </div>
 
+<div class="sheet" id="adjsheet" hidden>
+  <form class="panel" id="adjform" role="dialog" aria-modal="true" aria-labelledby="adjtitle" novalidate>
+    <div class="ph"><h3 id="adjtitle">ปรับยอด</h3><button type="button" class="ib" id="adjclose" aria-label="ปิด">✕</button></div>
+    <p class="hint" id="adjinfo"></p>
+    <div class="seg" role="group" aria-label="วิธีปรับ" id="adjmode" style="margin-top:12px"><button type="button" data-m="set">ตั้งยอดใหม่</button><button type="button" data-m="up">เพิ่ม</button><button type="button" data-m="down">ลด</button></div>
+    <span class="fl" id="adjlbl">ยอดที่ถูกต้องตอนนี้</span>
+    <div class="amtin" style="margin-top:0"><span>฿</span><input id="adjamt" inputmode="decimal" autocomplete="off" placeholder="0" aria-labelledby="adjlbl"></div>
+    <p class="hint num" id="adjprev" style="white-space:normal"></p>
+    <div class="err" id="adjerr"></div>
+    <label class="fl" for="adjdate">วันที่</label>
+    <input class="in" id="adjdate" type="date">
+    <label class="fl" for="adjnote">เหตุผล (ไม่ใส่ก็ได้)</label>
+    <input class="in" id="adjnote" maxlength="200" placeholder="เช่น ดอกเบี้ยเงินฝาก, ยอดหนี้จากแอป กยศ.">
+    <div class="acts"><button type="button" class="del" id="adjdel" hidden>ลบ</button><button type="submit" class="save">บันทึกการปรับยอด</button></div>
+  </form>
+</div>
 <div class="toast" id="toast" hidden role="status"><span id="tmsg"></span><button id="tact" hidden></button></div>
 <div class="viewer" id="viewer" hidden><img id="vimg" alt="สลิป"></div>
 
