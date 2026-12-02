@@ -87,7 +87,7 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 .cr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
 .cr .bar{grid-column:1/-1;height:6px;background:var(--plane);border-radius:9px;overflow:hidden}
 .cr .bar i{display:block;height:100%;background:var(--ink);border-radius:9px}
-.cr.o .bar i{background:var(--out)}
+.cr.o .bar i{background:var(--ink)}.cr.warn .bar i{background:var(--out)}
 .cr small{color:var(--mute);font-size:13px;margin-left:6px}
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .search{flex:1 1 180px;height:44px;border:1px solid var(--con);border-radius:12px;padding:0 14px;background:var(--bg);font-size:16px}
@@ -142,6 +142,21 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 .lbtn{display:inline-flex;align-items:center;cursor:pointer}
 .steps{margin:8px 0 0;padding-left:20px;font-size:15px}
 .ibtn{margin-top:10px;height:44px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);padding:0 18px;font-weight:600}
+ .cum{margin:-8px 0 14px;font-size:14px;color:var(--mute)}.cum b{color:var(--ink);font-weight:600}
+.calc{margin:6px 0 0;font-size:16px;font-weight:600}
+.chips.sm button{padding:6px 12px;font-size:14px;min-height:36px}
+.drow{display:flex;gap:8px;align-items:center}.drow .in{flex:1}.drow .seg button{padding:7px 10px;font-size:14px}
+.pot.wide{grid-column:1/-1}
+.pm.plan{color:var(--ink)}.pm.plan.ok{font-weight:600}
+.bsum{background:var(--plane);border-radius:14px;padding:12px 14px;margin-bottom:6px}
+.bsum>div:first-child{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.bsum p{margin:6px 0 0;font-size:14px;color:var(--mute)}.bsum p b{color:var(--ink)}.bad{color:var(--out);font-weight:600}
+.bar.big{height:10px;margin-top:8px;background:var(--con);border-radius:9px;overflow:hidden}.bar.big i{display:block;height:100%;background:var(--ink);border-radius:9px}.bar.big.over i{background:var(--out)}
+.cr em{grid-column:1/-1;font-style:normal;font-size:13px;color:var(--mute)}
+.cr.over em{color:var(--out);font-weight:600}.cr.warn em{color:var(--out)}.cr.ok em{color:var(--ink);font-weight:600}
+.cr.nob .bar i{background:var(--con)}.cr.over .bar i{background:var(--out)}
+.cr small{font-size:12px}
+label.fl small{color:var(--mute)}
 .viewer{position:fixed;inset:0;background:#000d;z-index:40;display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .viewer img{max-width:100%;max-height:100%;border-radius:10px}
 </style>
@@ -157,6 +172,7 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
   <section aria-label="สรุปเดือนนี้">
     <div class="lbl balrow">เงินคงเหลือใช้ได้เดือนนี้ <button class="lnk" id="baladj">ปรับยอด</button></div>
     <div class="bal num" id="bal">฿0</div>
+    <p class="cum" id="cumline" hidden></p>
     <div class="io">
       <div><div class="lbl">รายรับ</div><div class="v num" id="tin">฿0</div></div>
       <div class="o"><div class="lbl">รายจ่าย</div><div class="v num" id="tout">฿0</div></div>
@@ -196,7 +212,7 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 
 <input type="file" id="slipfile" accept="image/*" hidden>
 <div class="dock" id="dock">
-  <label class="scan" for="slipfile" id="scanbtn">แนบสลิป</label>
+  <label class="scan" for="slipfile" id="scanbtn">สแกนสลิป</label>
   <button class="fab" id="fab">+ เพิ่มรายการ</button>
 </div>
 <div class="ro" id="ro" hidden>ดูได้อย่างเดียว</div>
@@ -207,12 +223,16 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
     <div class="seg" role="group" aria-label="ประเภทรายการ" id="ftype"><button type="button" data-t="out">รายจ่าย</button><button type="button" data-t="in">รายรับ</button><button type="button" data-t="save">เงินเก็บ</button><button type="button" data-t="debt">จ่ายหนี้</button></div>
     <div class="slip" id="fslip" hidden></div>
     <div class="amtin"><span>฿</span><input id="famt" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="จำนวนเงิน"></div>
+    <p class="calc num" id="fcalc" hidden></p>
+    <p class="hint" style="margin:4px 0 0">พิมพ์บวกลบได้ เช่น 120+45</p>
     <div class="err" id="ferr"></div>
     <div id="fdirwrap" hidden><span class="fl">ฝากหรือถอน</span><div class="seg" role="group" id="fdir"><button type="button" data-d="dep">ฝากเข้า</button><button type="button" data-d="wd">ถอนออกมาใช้</button></div></div>
     <span class="fl" id="fcatl">หมวด</span>
     <div class="chips" id="fcats"></div>
+    <span class="fl">ช่องทาง (ไม่ใส่ก็ได้)</span>
+    <div class="chips sm" id="fchs"></div>
     <label class="fl" for="fdate">วันที่</label>
-    <input class="in" id="fdate" type="date">
+    <div class="drow"><input class="in" id="fdate" type="date"><div class="seg" id="fdq" role="group" aria-label="เลือกวันเร็ว"><button type="button" data-q="t">วันนี้</button><button type="button" data-q="y">เมื่อวาน</button></div></div>
     <label class="fl" for="fnote">โน้ต (ไม่ใส่ก็ได้)</label>
     <input class="in" id="fnote" maxlength="200" placeholder="เช่น ข้าวมันไก่ร้านหน้ามอ">
     <div class="acts"><button type="button" class="del" id="fdel" hidden>ลบ</button><button type="submit" class="save" id="fsave">บันทึก</button></div>
@@ -221,19 +241,31 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 
 <div class="sheet" id="setsheet" hidden>
   <form class="panel" id="setform" role="dialog" aria-modal="true" aria-labelledby="stitle" novalidate>
-    <div class="ph"><h3 id="stitle">ตั้งค่าเงินเก็บและหนี้</h3><button type="button" class="ib" id="sclose" aria-label="ปิด">✕</button></div>
+    <div class="ph"><h3 id="stitle">ตั้งค่ายอดและงบ</h3><button type="button" class="ib" id="sclose" aria-label="ปิด">✕</button></div>
     <p class="hint">ใส่ยอดที่มีอยู่ก่อนเริ่มจดในแอปนี้ หลังจากนี้แอปจะบวกลบจากรายการ "เงินเก็บ" และ "จ่ายหนี้" ให้เอง</p>
     <div class="sg">
+      <h4>เงินสด</h4>
+      <div style="grid-column:1/-1"><label class="fl" for="s_op">เงินสดยกมาก่อนเริ่มจด (฿)</label><input class="in" id="s_op" inputmode="decimal" placeholder="ไม่มีใส่ 0"></div>
       <h4>เงินเก็บปกติ</h4>
       <div><label class="fl" for="s_ns">มีอยู่แล้ว (฿)</label><input class="in" id="s_ns" inputmode="decimal"></div>
       <div><label class="fl" for="s_ng">เป้าหมาย (฿)</label><input class="in" id="s_ng" inputmode="decimal" placeholder="ไม่ตั้งก็ได้"></div>
+      <div style="grid-column:1/-1"><label class="fl" for="s_np">แผนออมต่อเดือน (฿)</label><input class="in" id="s_np" inputmode="decimal" placeholder="ไม่กำหนด เก็บตามสะดวก"></div>
       <h4>เงินเก็บฉุกเฉิน</h4>
       <div><label class="fl" for="s_es">มีอยู่แล้ว (฿)</label><input class="in" id="s_es" inputmode="decimal"></div>
       <div><label class="fl" for="s_eg">เป้าหมาย (฿)</label><input class="in" id="s_eg" inputmode="decimal" placeholder="ไม่ตั้งก็ได้"></div>
+      <div style="grid-column:1/-1"><label class="fl" for="s_ep">แผนออมต่อเดือน (฿)</label><input class="in" id="s_ep" inputmode="decimal" placeholder="ไม่กำหนด เก็บตามสะดวก"></div>
+      <h4>พอร์ตหุ้น</h4>
+      <div><label class="fl" for="s_ss">มีอยู่แล้ว (฿)</label><input class="in" id="s_ss" inputmode="decimal"></div>
+      <div><label class="fl" for="s_sg">เป้าหมาย (฿)</label><input class="in" id="s_sg" inputmode="decimal" placeholder="ไม่ตั้งก็ได้"></div>
+      <div style="grid-column:1/-1"><label class="fl" for="s_sp">แผนออมต่อเดือน (฿)</label><input class="in" id="s_sp" inputmode="decimal" placeholder="ไม่กำหนด"></div>
       <h4>หนี้ กยศ.</h4>
       <div><label class="fl" for="s_ds">ยอดหนี้ก่อนเริ่มจด (฿)</label><input class="in" id="s_ds" inputmode="decimal"></div>
-      <div><label class="fl" for="s_dm">ผ่อนต่อเดือน (฿)</label><input class="in" id="s_dm" inputmode="decimal" placeholder="เช่น 1500"></div>
+      <div><label class="fl" for="s_dm">ผ่อนต่อเดือน (฿)</label><input class="in" id="s_dm" inputmode="decimal" placeholder="เช่น 7315"></div>
+      <h4 id="s_budh">งบรายจ่ายต่อเดือน</h4>
+      <p class="hint" style="grid-column:1/-1;margin:2px 0 0">ใส่งบเฉพาะหมวดที่อยากคุม หมวดที่เว้นว่างจะขึ้นว่า "ไม่ได้ตั้งงบ" เมื่อมีการใช้จ่าย</p>
     </div>
+    <div class="sg" id="s_bud"></div>
+    <p class="hint num" id="s_budt"></p>
     <p class="hint" id="s_hint"></p>
     <div class="acts"><button type="submit" class="save">บันทึกการตั้งค่า</button></div>
   </form>
@@ -258,6 +290,6 @@ h2{font-size:20px;line-height:1.2;margin:30px 0 10px;font-weight:600;display:fle
 <div class="toast" id="toast" hidden role="status"><span id="tmsg"></span><button id="tact" hidden></button></div>
 <div class="viewer" id="viewer" hidden><img id="vimg" alt="สลิป"></div>
 
-<script src="app.js"></script>
+<script src="app7.js"></script>
 </body>
 </html>
