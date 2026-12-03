@@ -183,6 +183,11 @@ label.fl small{color:var(--mute)}
 .bkwarn div{display:flex;gap:6px}.bkwarn button{border:0;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;min-height:38px}
 .bkgo{background:#141414;color:#fff}.bklater{background:transparent;color:#141414;text-decoration:underline}
 #qinfo{margin:8px 0 0}
+.flrow{display:flex;justify-content:space-between;align-items:center;gap:10px}.flrow .fl{margin-bottom:6px}.flrow .lnk{font-size:14px;padding:6px 0}
+.chips .addc{border-style:dashed;color:var(--mute)}
+.chips .ce.rm{border-color:var(--out);color:var(--ink)}.chips .ce.rm b{color:var(--out);margin-left:4px;font-weight:600}
+.chips .ce.hid{border-style:dashed;color:var(--mute)}.chips .ce:disabled{opacity:.5}
+.addcat{display:flex;gap:8px;margin-top:10px;align-items:center}.addcat .in{flex:1}.addcat .btn{height:48px}.btn.ghost{border-color:var(--con);width:48px;padding:0}
 .viewer{position:fixed;inset:0;background:#000d;z-index:40;display:grid;place-items:center;padding:20px;cursor:zoom-out}
 .viewer img{max-width:100%;max-height:100%;border-radius:10px}
 </style>
@@ -260,8 +265,10 @@ label.fl small{color:var(--mute)}
     <div class="err" id="ferr"></div>
     <div id="fdirwrap" hidden><span class="fl">ฝากหรือถอน</span><div class="seg" role="group" id="fdir"><button type="button" data-d="dep">ฝากเข้า</button><button type="button" data-d="wd">ถอนออกมาใช้</button></div></div>
     <div id="fquickw" hidden><span class="fl">ใช้บ่อย · แตะเพื่อกรอกให้</span><div class="chips sm" id="fquick"></div></div>
-    <span class="fl" id="fcatl">หมวด</span>
+    <div class="flrow"><span class="fl" id="fcatl">หมวด</span><button type="button" class="lnk" id="fcated" hidden>แก้ไขหมวด</button></div>
+    <p class="hint" id="fcathint" hidden style="margin:0 0 8px">แตะ ✕ เพื่อเอาหมวดออก หมวดตั้งต้นจะถูกซ่อนไว้ แตะ + เพื่อเรียกคืน รายการเก่าที่ใช้หมวดนั้นยังอยู่ครบ</p>
     <div class="chips" id="fcats"></div>
+    <div class="addcat" id="faddcat" hidden><input class="in" id="fnewcat" maxlength="30" placeholder="ชื่อหมวดใหม่ เช่น ค่าเทอม" enterkeyhint="done" autocomplete="off"><button type="button" class="btn" id="fnewok">เพิ่ม</button><button type="button" class="btn ghost" id="fnewcancel" aria-label="ยกเลิก">✕</button></div>
     <span class="fl">ช่องทาง (ไม่ใส่ก็ได้)</span>
     <div class="chips sm" id="fchs"></div>
     <label class="fl" for="fdate">วันที่</label>

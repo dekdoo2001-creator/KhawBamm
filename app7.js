@@ -62,7 +62,15 @@ const cleanSet=s=>{
     if(o.sp===1100)o.sp=0;
     if(o.dm===7315)o.dm=0;
   }
+  const arr=x=>Array.isArray(x)?[...new Set(x.filter(v=>typeof v==='string').map(v=>v.trim().replace(/\s+/g,' ').slice(0,30)).filter(Boolean))].slice(0,40):[];
+  o.cc={out:arr(s&&s.cc&&s.cc.out),in:arr(s&&s.cc&&s.cc.in)};
+  o.hc={out:arr(s&&s.hc&&s.hc.out).filter(c=>CATS.out.includes(c)&&c!=='อื่นๆ'),in:arr(s&&s.hc&&s.hc.in).filter(c=>CATS.in.includes(c)&&c!=='อื่นๆ')};
   o.v=4;return o};
+// the categories shown for a type: built-in ones not hidden, then the user's own, "อื่นๆ" last
+function catList(t){
+  const hc=S.set.hc[t]||[],cc=S.set.cc[t]||[],base=CATS[t].filter(c=>!hc.includes(c)&&c!=='อื่นๆ');
+  return [...base,...cc.filter(c=>!base.includes(c)&&c!=='อื่นๆ'),'อื่นๆ'];
+}
 // how an entry changes spendable cash
 const cash=e=>e.type==='in'?e.amount:e.type==='out'?-e.amount:e.type==='save'?(e.dir==='wd'?e.amount:-e.amount):e.type==='adj'?(e.pot==='cash'?adjAmt(e):0):-e.amount;
 
@@ -189,7 +197,7 @@ function renderSummary(){
 }
 
 function renderBudget(cm,y,m){
-  const bud=S.set.bud||{},names=[...new Set([...CATS.out.filter(c=>bud[c]>0),...Object.keys(cm).sort((a,b)=>cm[b]-cm[a])])];
+  const bud=S.set.bud||{},names=[...new Set([...catList('out').filter(c=>bud[c]>0),...Object.keys(cm).sort((a,b)=>cm[b]-cm[a])])];
   if(!Object.keys(bud).length){
     const tot=Object.values(cm).reduce((x,y)=>x+y,0),cs=Object.entries(cm).sort((a,b)=>b[1]-a[1]);
     $('cats').innerHTML=(cs.length?cs.map(([c,v])=>'<div class="cr o warn"><span>'+esc(c)+'<small>'+Math.round(v/tot*100)+'%</small></span><span class="num">'+fmt(v)+'</span><div class="bar"><i style="width:'+(v/tot*100)+'%"></i></div></div>').join(''):'<div class="empty">ยังไม่มีรายจ่ายในเดือนนี้</div>')
@@ -305,7 +313,7 @@ $('viewer').addEventListener('click',()=>{$('viewer').hidden=true;$('vimg').remo
 function openForm(e,preset){
   const d=S.day||(S.ym===today().slice(0,7)?today():S.ym+'-01');
   S.f=e?{...e}:Object.assign({id:'',type:'out',amount:'',cat:'',pot:'normal',dir:'dep',date:d,note:'',slip:'',ref:'',ch:lread(CHK,'')},preset||{});
-  S.f.slipMsg='';S.f.busy=false;
+  S.f.slipMsg='';S.f.busy=false;S.catEdit=false;$('faddcat').hidden=true;$('fnewcat').value='';
   $('ftitle').textContent=e?'แก้ไขรายการ':'เพิ่มรายการ';
   $('famt').value=S.f.amount?String(S.f.amount):'';$('fdate').value=S.f.date;$('fnote').value=S.f.note;$('ferr').textContent='';
   $('fdel').hidden=!e;$('fdel').classList.remove('armed');$('fdel').textContent='ลบ';$('fdup').hidden=!e||e.type==='adj';
@@ -319,8 +327,18 @@ function paintForm(){
   let list;
   if(f.type==='save'){if(!POTK.includes(f.pot))f.pot='normal';list=POTK.map(k=>POT[k]);f.cat=POT[f.pot];$('fcatl').textContent='เก็บเข้ากระเป๋าไหน'}
   else if(f.type==='debt'){list=[DEBT];f.cat=DEBT;$('fcatl').textContent='หนี้'}
-  else{list=CATS[f.type].slice();if(f.cat&&!list.includes(f.cat)&&!Object.values(POT).includes(f.cat)&&f.cat!==DEBT)list.unshift(f.cat);if(!list.includes(f.cat))f.cat=list[0];$('fcatl').textContent='หมวด'}
-  $('fcats').innerHTML=list.map(c=>'<button type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===f.cat)+'">'+esc(c)+'</button>').join('');
+  else{list=catList(f.type).slice();if(f.cat&&!list.includes(f.cat)&&!Object.values(POT).includes(f.cat)&&f.cat!==DEBT)list.unshift(f.cat);if(!list.includes(f.cat))f.cat=list[0];$('fcatl').textContent='หมวด'}
+  const canEdit=f.type==='out'||f.type==='in';
+  if(!canEdit){S.catEdit=false;$('faddcat').hidden=true}
+  $('fcated').hidden=!canEdit;$('fcated').textContent=S.catEdit?'เสร็จ':'แก้ไขหมวด';$('fcathint').hidden=!S.catEdit;
+  if(S.catEdit){
+    const hc=S.set.hc[f.type]||[];
+    $('fcats').innerHTML=catList(f.type).map(c=>c==='อื่นๆ'?'<button type="button" class="ce" disabled>'+esc(c)+'</button>':'<button type="button" class="ce rm" data-rm="'+esc(c)+'" aria-label="เอาหมวด '+esc(c)+' ออก">'+esc(c)+' <b aria-hidden="true">✕</b></button>').join('')
+      +hc.map(c=>'<button type="button" class="ce hid" data-unhide="'+esc(c)+'" aria-label="แสดงหมวด '+esc(c)+' อีกครั้ง">+ '+esc(c)+'</button>').join('');
+  }else{
+    $('fcats').innerHTML=list.map(c=>'<button type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===f.cat)+'">'+esc(c)+'</button>').join('')
+      +(canEdit?'<button type="button" class="addc" data-add="1">+ เพิ่มหมวด</button>':'');
+  }
   $('fchs').innerHTML=CH.map(c=>'<button type="button" data-ch="'+esc(c)+'" aria-pressed="'+(c===f.ch)+'">'+esc(c)+'</button>').join('');
   const t=today(),y=iso(new Date(Date.now()-864e5)),dv=$('fdate').value;
   document.querySelectorAll('#fdq button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.q==='t'?t:y)===dv));
@@ -392,8 +410,40 @@ $('form').addEventListener('submit',ev=>{
 });
 $('ftype').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;S.f.type=b.dataset.t;S.f.cat='';paintForm()});
 $('fdir').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;S.f.dir=b.dataset.d;paintForm()});
-$('fcats').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;
+$('fcats').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f||b.disabled)return;
+  if(b.dataset.add){$('faddcat').hidden=false;$('fnewcat').focus();return}
+  if(b.dataset.rm!=null)return removeCat(b.dataset.rm);
+  if(b.dataset.unhide!=null){const t=S.f.type,hc=cloneCats(S.set.hc);hc[t]=hc[t].filter(x=>x!==b.dataset.unhide);saveCats(S.set.cc,hc);return}
+  if(b.dataset.c==null)return;
   if(S.f.type==='save')S.f.pot=POTK.find(k=>POT[k]===b.dataset.c)||'normal';else S.f.cat=b.dataset.c;paintForm()});
+const cloneCats=x=>({out:[...(x.out||[])],in:[...(x.in||[])]});
+function saveCats(cc,hc){saveSettings({...S.set,cc,hc});if(S.f)paintForm()}
+function addCat(){
+  if(!S.f)return;const t=S.f.type;if(t!=='out'&&t!=='in')return;
+  const n=$('fnewcat').value.trim().replace(/\s+/g,' ').slice(0,30);
+  if(!n){$('ferr').textContent='พิมพ์ชื่อหมวดก่อน';$('fnewcat').focus();return}
+  if(t==='out'&&(Object.values(POT).includes(n)||n===DEBT)){$('ferr').textContent='ชื่อนี้ใช้กับเงินเก็บ/หนี้อยู่แล้ว ลองชื่ออื่น';return}
+  $('ferr').textContent='';
+  const cc=cloneCats(S.set.cc),hc=cloneCats(S.set.hc);
+  const hit=catList(t).find(c=>c.toLowerCase()===n.toLowerCase());
+  let msg;
+  if(hit){S.f.cat=hit;msg='มีหมวด "'+hit+'" อยู่แล้ว เลือกให้แล้ว'}
+  else if(CATS[t].includes(n)){hc[t]=hc[t].filter(x=>x!==n);S.f.cat=n;msg='แสดงหมวด "'+n+'" อีกครั้งแล้ว'}
+  else{cc[t].push(n);S.f.cat=n;msg='เพิ่มหมวด "'+n+'" แล้ว'}
+  $('fnewcat').value='';$('faddcat').hidden=true;saveCats(cc,hc);toast(msg);
+}
+function removeCat(n){
+  const t=S.f.type,cc=cloneCats(S.set.cc),hc=cloneCats(S.set.hc),old={cc:cloneCats(S.set.cc),hc:cloneCats(S.set.hc)};
+  if(cc[t].includes(n))cc[t]=cc[t].filter(x=>x!==n);else if(CATS[t].includes(n)&&n!=='อื่นๆ'&&!hc[t].includes(n))hc[t].push(n);else return;
+  if(S.f.cat===n)S.f.cat='';
+  saveCats(cc,hc);
+  toast('เอาหมวด "'+n+'" ออกแล้ว รายการเก่ายังอยู่ครบ','เลิกทำ',()=>saveCats(old.cc,old.hc));
+}
+$('fcated').addEventListener('click',()=>{if(!S.f)return;S.catEdit=!S.catEdit;$('faddcat').hidden=true;paintForm()});
+$('fnewok').addEventListener('click',addCat);
+$('fnewcancel').addEventListener('click',()=>{$('fnewcat').value='';$('faddcat').hidden=true;$('ferr').textContent=''});
+// Enter / "Go" on the keyboard adds the category instead of saving the whole entry
+$('fnewcat').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();addCat()}});
 $('fslip').addEventListener('click',ev=>{
   if(ev.target.id==='fthumb')view(ev.target.src);
   if(ev.target.id==='fslipx'){S.f.slip='';S.f.slipMsg='';paintSlip()}
@@ -548,7 +598,7 @@ $('baladj').addEventListener('click',()=>openAdj('cash'));
 
 // ---------- settings form ----------
 const SF={ns:'s_ns',ng:'s_ng',np:'s_np',es:'s_es',eg:'s_eg',ep:'s_ep',ss:'s_ss',sg:'s_sg',sp:'s_sp',ds:'s_ds',dm:'s_dm',op:'s_op'};
-function budCats(){const b=S.set.bud||{};return [...new Set([...CATS.out,...Object.keys(b)])]}
+function budCats(){const b=S.set.bud||{};return [...new Set([...catList('out'),...Object.keys(b)])]}
 function openSet(focus){
   for(const k in SF)$(SF[k]).value=S.set[k]?String(S.set[k]):'';
   const b=S.set.bud||{};
@@ -560,7 +610,7 @@ function openSet(focus){
 }
 function updBudTotal(){let t=0;document.querySelectorAll('#s_bud input').forEach(i=>t+=num(i.value));$('s_budt').textContent='รวมงบรายจ่ายต่อเดือน '+fmt(t)}
 $('s_bud').addEventListener('input',updBudTotal);
-$('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={v:4,bud:{}};for(const k in SF)s[k]=num($(SF[k]).value);
+$('setform').addEventListener('submit',ev=>{ev.preventDefault();const s={v:4,bud:{},cc:S.set.cc,hc:S.set.hc};for(const k in SF)s[k]=num($(SF[k]).value);
   document.querySelectorAll('#s_bud input').forEach(i=>{const v=num(i.value);if(v>0)s.bud[i.dataset.cat]=v});saveSettings(s);$('setsheet').hidden=true;toast('บันทึกการตั้งค่าแล้ว')});
 $('sclose').addEventListener('click',()=>$('setsheet').hidden=true);
 $('setsheet').addEventListener('click',ev=>{if(ev.target===$('setsheet'))$('setsheet').hidden=true});
