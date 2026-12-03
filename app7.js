@@ -85,7 +85,7 @@ function setStatus(html){$('status').innerHTML=html}
 function render(){
   const [y,m]=S.ym.split('-').map(Number);
   $('mlabel').textContent=TM[m-1]+' '+(y+543);
-  $('next').disabled=S.ym>=today().slice(0,7);
+  {let last=today().slice(0,7);for(const e of S.entries){const k=e.date.slice(0,7);if(k>last)last=k}$('next').disabled=S.ym>=last}
   const ms=S.entries.filter(e=>e.date.startsWith(S.ym));
   let tin=0,tout=0,tsd=0;
   let tadj=0;
@@ -378,7 +378,7 @@ function paintForm(){
 }
 const CHK='ledger.lastChannel';
 function paintCalc(){
-  const raw=$('famt').value,v=calcAmt(raw),el=$('fcalc');
+  const raw=$('famt').value,v=calcAmt(raw.replace(/[+\-*/x×÷]+\s*$/,'')),el=$('fcalc');
   if(raw&&/[+\-*/x×÷]/.test(raw.replace(/^-/,''))){el.hidden=false;el.textContent=isNaN(v)||v==null?'คิดเลขไม่ได้ ลองเช็กอีกที':'= '+fmt(v)}else el.hidden=true;
 }
 $('famt').addEventListener('input',paintCalc);
@@ -386,12 +386,18 @@ $('fchs').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!
 $('fdq').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!S.f)return;$('fdate').value=b.dataset.q==='t'?today():iso(new Date(Date.now()-864e5));paintForm()});
 $('fdate').addEventListener('change',()=>{if(S.f)paintForm()});
 // iPhone's number pad has no + − ×: these keys type them into the amount box without closing the keyboard
-$('fkeys').addEventListener('pointerdown',ev=>{const b=ev.target.closest('button');if(!b)return;ev.preventDefault();
+let keyTouch=0;
+function calcKey(ev){const b=ev.target.closest('button');if(!b)return;ev.preventDefault();
+  // a finger tap fires both pointerdown and touchstart: handle it once, on touchstart
+  if(ev.type==='pointerdown'&&ev.pointerType==='touch')return;
+  if(ev.type==='touchstart')keyTouch=Date.now();else if(Date.now()-keyTouch<700)return;
   const el=$('famt'),k=b.dataset.k,v=el.value;let st=el.selectionStart??v.length,en=el.selectionEnd??v.length;
   if(k==='back'){if(st===en&&st>0)st--;el.value=v.slice(0,st)+v.slice(en);el.setSelectionRange?.(st,st)}
   else if(k==='c'){el.value=''}
   else{el.value=v.slice(0,st)+k+v.slice(en);try{el.setSelectionRange(st+1,st+1)}catch(e){}}
-  paintCalc();if(document.activeElement!==el)el.focus()});
+  paintCalc();if(document.activeElement!==el)el.focus()}
+$('fkeys').addEventListener('touchstart',calcKey,{passive:false});
+$('fkeys').addEventListener('pointerdown',calcKey);
 $('fkeys').addEventListener('click',ev=>ev.preventDefault());
 // frequent entries: one tap fills category, note, amount and channel
 function quickList(type){
