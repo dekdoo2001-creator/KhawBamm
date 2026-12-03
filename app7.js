@@ -154,44 +154,75 @@ function monthAgg(){
   return M;
 }
 const sg=v=>(v<0?'−':'')+fmt(v);
+// one bar that shows where the money went: used / saved / debt / left
+function flowBar(a){
+  const inc=a.in,used=a.out,save=Math.max(0,a.save),debt=a.debt,left=Math.max(0,a.in-a.out-Math.max(0,a.save)-a.debt+a.adj);
+  const base=Math.max(inc,used+save+debt,1),w=v=>(v/base*100).toFixed(2)+'%';
+  return '<div class="flow" role="img" aria-label="ใช้ '+fmt(used)+' เก็บ '+fmt(save)+' หนี้ '+fmt(debt)+' เหลือ '+fmt(left)+'">'
+    +(used?'<i class="fu" style="width:'+w(used)+'"></i>':'')+(save?'<i class="fs" style="width:'+w(save)+'"></i>':'')
+    +(debt?'<i class="fd" style="width:'+w(debt)+'"></i>':'')+(left?'<i class="fl2" style="width:'+w(left)+'"></i>':'')+'</div>';
+}
+const FLOW_KEY='<div class="fkey"><span class="ku">ใช้</span><span class="ks">เก็บ</span><span class="kd">หนี้</span><span class="kl">เหลือ</span></div>';
+function topCat(cat){let b=null;for(const c in cat)if(!b||cat[c]>cat[b])b=c;return b}
 function renderSummary(){
-  const M=monthAgg(),years=[...new Set(Object.keys(M).map(k=>+k.slice(0,4)))],cy=+today().slice(0,4);
+  const M=monthAgg(),years=[...new Set(Object.keys(M).map(k=>+k.slice(0,4)))],cy=+today().slice(0,4),curYm=today().slice(0,7);
   const minY=Math.min(cy,...years),maxY=Math.max(cy,...years);
   if(S.sy<minY)S.sy=minY;if(S.sy>maxY)S.sy=maxY;
   const y=S.sy;
   $('ylabel').textContent='ปี '+(y+543);$('yprev').disabled=y<=minY;$('ynext').disabled=y>=maxY;
   document.querySelectorAll('#sumseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.sv===S.sv));
   const keys=Array.from({length:12},(_,i)=>y+'-'+p2(i+1)),ms=keys.map(k=>M[k]);
-  const T={in:0,out:0,save:0,debt:0,left:0,cat:{},pot:{normal:0,emergency:0,stock:0}};let nM=0;
-  ms.forEach(a=>{if(!a)return;nM++;for(const f of ['in','out','save','debt','left'])T[f]+=a[f];for(const c in a.cat)T.cat[c]=(T.cat[c]||0)+a.cat[c];for(const p in a.pot)T.pot[p]+=a.pot[p]});
+  const T={in:0,out:0,save:0,debt:0,adj:0,left:0,cat:{},pot:{normal:0,emergency:0,stock:0}};let nM=0;
+  ms.forEach(a=>{if(!a)return;nM++;for(const f of ['in','out','save','debt','adj','left'])T[f]+=a[f];for(const c in a.cat)T.cat[c]=(T.cat[c]||0)+a.cat[c];for(const p in a.pot)T.pot[p]+=a.pot[p]});
+  for(const f of ['in','out','save','debt','left'])T[f]=r2(T[f]);
   if(!nM){$('sumbox').innerHTML='<div class="empty">ยังไม่มีรายการในปี '+(y+543)+'</div>';return}
-  // chart: income vs expense per month
+  // small chart: income vs spending each month (tap a month to open it)
   const mx=Math.max(1,...ms.map(a=>a?Math.max(a.in,a.out):0));
-  const chart='<div class="ychart" aria-label="รายรับและรายจ่ายรายเดือน">'+ms.map((a,i)=>'<button class="ym'+(keys[i]===S.ym?' sel':'')+'" data-ym="'+keys[i]+'" aria-label="'+TM[i]+'"><span class="bars"><i class="bi" style="height:'+(a?a.in/mx*100:0)+'%"></i><i class="bo" style="height:'+(a?a.out/mx*100:0)+'%"></i></span><span class="ml">'+(i+1)+'</span></button>').join('')+'</div>'
-    +'<div class="legend"><span style="--c:var(--ink)">รายรับ</span><span style="--c:var(--out)">รายจ่าย</span><span style="--c:transparent">แตะแท่งเพื่อไปดูเดือนนั้น</span></div>';
+  const chart='<div class="ychart" aria-label="รายรับและรายจ่ายรายเดือน">'+ms.map((a,i)=>'<button class="ym'+(keys[i]===S.ym?' sel':'')+'" data-ym="'+keys[i]+'" aria-label="'+TM[i]+'"><span class="bars"><i class="bi" style="height:'+(a?a.in/mx*100:0)+'%"></i><i class="bo" style="height:'+(a?a.out/mx*100:0)+'%"></i></span><span class="ml">'+TMS[i]+'</span></button>').join('')+'</div>'
+    +'<div class="legend"><span style="--c:var(--ink)">รับ</span><span style="--c:var(--out)">ใช้</span><span class="tip">แตะเดือนเพื่อเปิดดูรายการ</span></div>';
   if(S.sv==='m'){
-    let h=chart;
-    keys.slice().reverse().forEach(k=>{const a=M[k];if(!a)return;const i=+k.slice(5)-1;
-      h+='<button class="mrow'+(k===S.ym?' sel':'')+'" data-ym="'+k+'"><span class="mn">'+TM[i]+'</span><span class="ml2 num'+(a.left<0?' neg':'')+'">'+sg(a.left)+'</span>'
-        +'<span class="md"><span>รับ <b class="num">'+fmt(a.in)+'</b></span><span>จ่าย <b class="num o">'+fmt(a.out)+'</b></span>'+(a.save||a.debt?'<span>ออม+หนี้ <b class="num">'+sg(a.save+a.debt)+'</b></span>':'')+'</span></button>'});
-    $('sumbox').innerHTML=h;return;
+    let h=FLOW_KEY;
+    keys.slice().reverse().forEach((k,ri)=>{const a=M[k];if(!a)return;const i=+k.slice(5)-1;
+      const left=r2(a.left),prevK=i?y+'-'+p2(i):(y-1)+'-12',pv=M[prevK];
+      let cmp='';
+      if(pv&&pv.out>0&&a.out>0){const d=Math.round((a.out-pv.out)/pv.out*100);cmp=d===0?'ใช้เท่ากับเดือนก่อน':d>0?'<span class="up">ใช้มากกว่าเดือนก่อน '+d+'%</span>':'<span class="down">ใช้น้อยกว่าเดือนก่อน '+(-d)+'%</span>'}
+      const tc=topCat(a.cat);
+      const lines=[cmp,tc?'ใช้มากสุด: '+esc(tc)+' '+fmt(r2(a.cat[tc])):''].filter(Boolean).join(' · ');
+      h+='<button class="mcard'+(k===S.ym?' sel':'')+'" data-ym="'+k+'">'
+        +'<span class="mh"><span class="mn">'+TM[i]+(k===curYm?' <small>เดือนนี้</small>':'')+'</span><span class="mleft"><small>เหลือ</small> <b class="num'+(left<0?' neg':'')+'">'+sg(left)+'</b></span></span>'
+        +flowBar(a)
+        +'<span class="mnums"><span>รับ <b class="num">'+fmt(r2(a.in))+'</b></span><span>ใช้ <b class="num o">'+fmt(r2(a.out))+'</b></span>'+(a.save?'<span>เก็บ <b class="num">'+sg(r2(a.save))+'</b></span>':'')+(a.debt?'<span>หนี้ <b class="num">'+fmt(r2(a.debt))+'</b></span>':'')+'</span>'
+        +(a.in?'':'<span class="mnote">ไม่มีรายรับเดือนนี้</span>')
+        +(lines?'<span class="mnote">'+lines+'</span>':'')
+        +'</button>'});
+    $('sumbox').innerHTML=h+'<h3 class="sh">ภาพรวมทั้งปี</h3>'+chart;return;
   }
-  const rate=T.in>0?T.save/T.in*100:0,avgOut=T.out/nM;
-  let topM=null;keys.forEach(k=>{if(M[k]&&(!topM||M[k].out>M[topM].out))topM=k});
-  let h='<div class="tiles">'
-    +'<div><span>รายรับรวม</span><b class="num">'+fmt(T.in)+'</b><small>เฉลี่ย '+fmt(Math.round(T.in/nM))+'/เดือน</small></div>'
-    +'<div><span>รายจ่ายรวม</span><b class="num o">'+fmt(T.out)+'</b><small>เฉลี่ย '+fmt(Math.round(avgOut))+'/เดือน</small></div>'
-    +'<div><span>ออมสุทธิ</span><b class="num">'+sg(T.save)+'</b><small>อัตราการออม '+rate.toFixed(1)+'% ของรายรับ</small></div>'
-    +'<div><span>จ่ายหนี้ กยศ.</span><b class="num">'+fmt(T.debt)+'</b><small>'+(T.debt?'เฉลี่ย '+fmt(Math.round(T.debt/nM))+'/เดือน':'ยังไม่มีรายการ')+'</small></div>'
-    +'<div class="w"><span>เงินเหลือสุทธิทั้งปี</span><b class="num'+(T.left<0?' neg':'')+'">'+sg(T.left)+'</b><small>จาก '+nM+' เดือนที่มีรายการ'+(topM?' · จ่ายมากสุดเดือน'+TM[+topM.slice(5)-1]+' '+fmt(M[topM].out):'')+'</small></div>'
-    +'</div>'+chart;
+  // ---- yearly
+  const pct=v=>T.in>0?Math.round(v/T.in*100):0;
+  let hi=null,lo=null;keys.forEach(k=>{const a=M[k];if(!a||!a.out)return;if(!hi||a.out>M[hi].out)hi=k;if(!lo||a.out<M[lo].out)lo=k});
+  let h='<div class="yhero"><p>ปี '+(y+543)+' มีรายการ '+nM+' เดือน</p>'
+    +'<div class="yleft"><small>เหลือทั้งปี</small><b class="num'+(T.left<0?' neg':'')+'">'+sg(T.left)+'</b>'+(T.in>0?'<small>'+(T.left>=0?'คิดเป็น '+pct(T.left)+'% ของรายรับ':'ใช้เกินรายรับ')+'</small>':'')+'</div>'
+    +flowBar(T)+FLOW_KEY+'</div>'
+    +'<div class="tiles">'
+    +'<div><span>รับทั้งปี</span><b class="num">'+fmt(T.in)+'</b><small>เดือนละ ~'+fmt(Math.round(T.in/nM))+'</small></div>'
+    +'<div><span>ใช้ทั้งปี</span><b class="num o">'+fmt(T.out)+'</b><small>เดือนละ ~'+fmt(Math.round(T.out/nM))+(T.in?' · '+pct(T.out)+'%':'')+'</small></div>'
+    +'<div><span>เก็บทั้งปี</span><b class="num">'+sg(T.save)+'</b><small>'+(T.in?pct(T.save)+'% ของรายรับ':'เดือนละ ~'+fmt(Math.round(T.save/nM)))+'</small></div>'
+    +'<div><span>จ่ายหนี้ทั้งปี</span><b class="num">'+fmt(T.debt)+'</b><small>'+(T.debt?'เดือนละ ~'+fmt(Math.round(T.debt/nM)):'ยังไม่มี')+'</small></div>'
+    +'</div>';
+  if(hi)h+='<div class="hl"><span>ใช้มากสุด <b>'+TM[+hi.slice(5)-1]+'</b> <span class="num o">'+fmt(r2(M[hi].out))+'</span></span>'+(lo&&lo!==hi?'<span>ใช้น้อยสุด <b>'+TM[+lo.slice(5)-1]+'</b> <span class="num">'+fmt(r2(M[lo].out))+'</span></span>':'')+'</div>';
+  h+='<h3 class="sh">รับกับใช้แต่ละเดือน</h3>'+chart;
   const cs=Object.entries(T.cat).sort((a,b)=>b[1]-a[1]);
-  if(cs.length)h+='<h3 class="sh">รายจ่ายตามหมวดทั้งปี</h3>'+cs.map(([c,v])=>'<div class="cr o warn"><span>'+esc(c)+'<small>'+Math.round(v/T.out*100)+'%</small></span><span class="num">'+fmt(v)+'<small> · เดือนละ ~'+fmt(Math.round(v/nM))+'</small></span><div class="bar"><i style="width:'+(v/cs[0][1]*100)+'%"></i></div></div>').join('');
+  if(cs.length){
+    const top=S.allCats?cs:cs.slice(0,5);
+    h+='<h3 class="sh">ใช้ไปกับอะไรมากที่สุด</h3>'+top.map(([c,v],i)=>'<div class="cr o warn"><span><b class="rk">'+(i+1)+'</b>'+esc(c)+'</span><span class="num">'+fmt(r2(v))+'<small> · '+Math.round(v/T.out*100)+'%</small></span><div class="bar"><i style="width:'+(v/cs[0][1]*100)+'%"></i></div></div>').join('')
+      +(cs.length>5?'<button class="lnk" data-allcats="1">'+(S.allCats?'ย่อ':'ดูทั้งหมด '+cs.length+' หมวด')+'</button>':'');
+  }
   const pots=POTK.filter(k=>T.pot[k]);
-  if(pots.length)h+='<h3 class="sh">เงินเก็บที่เพิ่มขึ้นในปีนี้</h3>'+pots.map(k=>'<div class="cr"><span>'+POT[k]+'</span><span class="num">'+sg(T.pot[k])+'</span></div>').join('');
+  if(pots.length)h+='<h3 class="sh">เงินเก็บแต่ละกระปุกปีนี้</h3>'+pots.map(k=>'<div class="cr"><span>'+POT[k]+'</span><span class="num">'+sg(r2(T.pot[k]))+'</span></div>').join('');
   if(years.length>1){
-    h+='<h3 class="sh">เทียบแต่ละปี</h3>'+years.sort((a,b)=>b-a).map(yy=>{let i=0,o=0,l=0;for(const k in M)if(+k.slice(0,4)===yy){i+=M[k].in;o+=M[k].out;l+=M[k].left}
-      return '<button class="mrow'+(yy===y?' sel':'')+'" data-year="'+yy+'"><span class="mn">ปี '+(yy+543)+'</span><span class="ml2 num'+(l<0?' neg':'')+'">'+sg(l)+'</span><span class="md"><span>รับ <b class="num">'+fmt(i)+'</b></span><span>จ่าย <b class="num o">'+fmt(o)+'</b></span></span></button>'}).join('');
+    h+='<h3 class="sh">เทียบแต่ละปี</h3>'+years.sort((a,b)=>b-a).map(yy=>{const A={in:0,out:0,save:0,debt:0,adj:0,left:0};for(const k in M)if(+k.slice(0,4)===yy)for(const f in A)A[f]+=M[k][f];
+      return '<button class="mcard'+(yy===y?' sel':'')+'" data-year="'+yy+'"><span class="mh"><span class="mn">ปี '+(yy+543)+'</span><span class="mleft"><small>เหลือ</small> <b class="num'+(A.left<0?' neg':'')+'">'+sg(r2(A.left))+'</b></span></span>'+flowBar(A)
+        +'<span class="mnums"><span>รับ <b class="num">'+fmt(r2(A.in))+'</b></span><span>ใช้ <b class="num o">'+fmt(r2(A.out))+'</b></span></span></button>'}).join('');
   }
   $('sumbox').innerHTML=h;
 }
@@ -632,6 +663,7 @@ $('yprev').addEventListener('click',()=>{S.sy--;renderSummary()});
 $('ynext').addEventListener('click',()=>{S.sy++;renderSummary()});
 $('sumseg').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;S.sv=b.dataset.sv;renderSummary()});
 $('sumbox').addEventListener('click',ev=>{
+  if(ev.target.closest('[data-allcats]')){S.allCats=!S.allCats;renderSummary();return}
   const yb=ev.target.closest('[data-year]');if(yb){S.sy=+yb.dataset.year;renderSummary();return}
   const b=ev.target.closest('[data-ym]');if(!b)return;
   S.ym=b.dataset.ym;S.day=null;render();scrollTo({top:0,behavior:'smooth'});toast('กำลังดู'+TM[+S.ym.slice(5)-1]+' '+(+S.ym.slice(0,4)+543));
